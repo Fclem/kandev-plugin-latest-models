@@ -1,0 +1,44 @@
+id: "kandev-plugin-latest-models"
+api_version: 2
+version: "0.1.0"
+display_name: "Latest Models"
+description: "Keeps the agent profiles you choose on the newest version of their model. Changes the Start model of those profiles."
+author: "Fclem"
+repo_url: "https://github.com/Fclem/kandev-plugin-latest-models"
+categories: ["automation"]
+
+# The first release with the agent profile model write. That release does not
+# exist yet: set the real version before publishing.
+min_kandev_version: "0.111.0"
+
+runtime:
+  type: binary
+  executables:
+    linux-amd64: "server/plugin-linux-amd64"
+    linux-arm64: "server/plugin-linux-arm64"
+    darwin-amd64: "server/plugin-darwin-amd64"
+    darwin-arm64: "server/plugin-darwin-arm64"
+    windows-amd64: "server/plugin-windows-amd64.exe"
+
+capabilities:
+  # The two events tell which models a profile's sessions offer.
+  events: ["task_session.state_changed", "session_models.updated.*"]
+  api_read: ["agent_profiles"]
+  # Replaces the Start model of switched-on profiles. Nothing else is written.
+  api_write: ["agent_profiles"]
+  state: true
+
+# Profiles belong to the whole instance, so only administrators may use these.
+# An action needs a scope; the workspace is not used.
+actions:
+  - key: "follow.list"
+    scope: "workspace"
+    access: "admin"
+    max_body_bytes: 1024
+  - key: "follow.set"
+    scope: "workspace"
+    access: "admin"
+    max_body_bytes: 1024
+
+ui:
+  bundle: "/ui/bundle.js"

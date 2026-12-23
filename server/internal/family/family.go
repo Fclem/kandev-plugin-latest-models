@@ -1,0 +1,184 @@
+// Package family reads the model family and version from a model's ID and name.
+// It never guesses: a model without a recognizable version has no family.
+package family
+
+import (
+	"cmp"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+)
+
+// Model is one entry of an agent's model list.
+type Model struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+}
+
+// Parsed is a model's family and its position within that family.
+type Parsed struct {
+	// Key is equal for two models only if they differ in version or snapshot.
+	Key string
+	// Label is the family name for people, without the version.
+	Label    string
+	version  []int
+	snapshot string
+}
+
+var (
+	variantSuffix = regexp.MustCompile(`^(.+?)(\[[^\]]*\])$`)
+	versionToken  = regexp.MustCompile(`^([a-z]*)(\d{1,2})((?:\.\d{1,3})*)$`)
+	yearToken     = regexp.MustCompile(`^20\d\d$`)
+	monthToken    = regexp.MustCompile(`^(?:0[1-9]|1[0-2])$`)
+	dayToken      = regexp.MustCompile(`^(?:0[1-9]|[12]\d|3[01])$`)
+	compactDate   = regexp.MustCompile(`^20\d\d(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])$`)
+	shortNumber   = regexp.MustCompile(`^\d{1,2}$`)
+)
+
+// maxVersionParts bounds how many separate tokens form a version such as 5-6.
+const maxVersionParts = 3
+
+// Parse returns the family of a model. ok is false when the model has no
+// recognizable version or is a provider's own moving alias.
+func Parse(m Model) (parsed Parsed, ok bool) {
+	provider, base := splitProvider(m.ID)
+	variant := ""
+	if match := variantSuffix.FindStringSubmatch(base); match != nil {
+		base, variant = match[1], strings.ToLower(match[2])
+	}
+	id := scan(base)
+	name := scan(m.Name)
+	if id.moving || name.moving {
+		return Parsed{}, false
+	}
+	version := id.version
+	if version == nil {
+		version = name.version
+	}
+	if version == nil || len(id.rest) == 0 {
+		return Parsed{}, false
+	}
+	label := name.rest
+	if len(label) == 0 {
+		label = id.rest
+	}
+	return Parsed{
+		Key:      provider + strings.ToLower(strings.Join(id.rest, " ")) + variant,
+		Label:    strings.Join(label, " "),
+		version:  version,
+		snapshot: id.snapshot,
+	}, true
+}
+
+// Newer reports whether p has a higher version than other. Snapshots of the
+// same version are not newer.
+func (p Parsed) Newer(other Parsed) bool {
+	return slices.Compare(trimZeros(p.version), trimZeros(other.version)) > 0
+}
+
+// Newest returns the best member of a family: the highest version, then the
+// undated model, then the latest snapshot.
+func Newest(models []Model, key string) (best Model, parsed Parsed, ok bool) {
+	for _, m := range models {
+		p, valid := Parse(m)
+		if !valid || p.Key != key {
+			continue
+		}
+		if !ok || rank(p, parsed) > 0 {
+			best, parsed, ok = m, p, true
+		}
+	}
+	return best, parsed, ok
+}
+
+func rank(a, b Parsed) int {
+	if c := slices.Compare(trimZeros(a.version), trimZeros(b.version)); c != 0 {
+		return c
+	}
+	if a.snapshot == "" || b.snapshot == "" {
+		return cmp.Compare(len(b.snapshot), len(a.snapshot))
+	}
+	return strings.Compare(a.snapshot, b.snapshot)
+}
+
+func trimZeros(version []int) []int {
+	for len(version) > 0 && version[len(version)-1] == 0 {
+		version = version[:len(version)-1]
+	}
+	return version
+}
+
+func splitProvider(id string) (provider, base string) {
+	i := strings.LastIndex(id, "/")
+	return id[:i+1], id[i+1:]
+}
+
+type scanned struct {
+	rest     []string // tokens without version and snapshot, in original case
+	version  []int
+	snapshot string
+	moving   bool
+}
+
+func scan(text string) scanned {
+	tokens := strings.FieldsFunc(text, func(r rune) bool { return strings.ContainsRune("-_:@ ", r) })
+	var out scanned
+	for i := 0; i < len(tokens); {
+		token := strings.ToLower(tokens[i])
+		switch strings.Trim(token, "()[]") {
+		case "latest", "default", "auto":
+			out.moving = true
+		}
+		if snapshot, size := date(tokens[i:]); size > 0 {
+			out.snapshot = snapshot
+			i += size
+			continue
+		}
+		match := versionToken.FindStringSubmatch(token)
+		if out.version != nil || match == nil {
+			out.rest = append(out.rest, tokens[i])
+			i++
+			continue
+		}
+		if match[1] != "" && match[1] != "v" {
+			out.rest = append(out.rest, tokens[i][:len(match[1])])
+		}
+		out.version = numbers(match[2] + match[3])
+		i++
+		for match[3] == "" && len(out.version) < maxVersionParts && i < len(tokens) && shortNumber.MatchString(tokens[i]) {
+			if _, size := date(tokens[i:]); size > 0 {
+				break
+			}
+			out.version = append(out.version, numbers(tokens[i])...)
+			i++
+		}
+	}
+	return out
+}
+
+// date recognizes a snapshot at the start of tokens and returns it as
+// YYYYMMDD or YYYYMM with the number of tokens it takes.
+func date(tokens []string) (snapshot string, size int) {
+	at := func(i int, pattern *regexp.Regexp) bool { return i < len(tokens) && pattern.MatchString(tokens[i]) }
+	switch {
+	case at(0, compactDate):
+		return tokens[0], 1
+	case at(0, yearToken) && at(1, monthToken) && at(2, dayToken):
+		return tokens[0] + tokens[1] + tokens[2], 3
+	case at(0, yearToken) && at(1, monthToken):
+		return tokens[0] + tokens[1], 2
+	case at(0, monthToken) && at(1, yearToken):
+		return tokens[1] + tokens[0], 2
+	}
+	return "", 0
+}
+
+func numbers(dotted string) []int {
+	parts := strings.Split(dotted, ".")
+	out := make([]int, len(parts))
+	for i, part := range parts {
+		out[i], _ = strconv.Atoi(part) // the patterns admit at most three digits
+	}
+	return out
+}
