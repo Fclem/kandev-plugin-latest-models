@@ -16974,17 +16974,19 @@ func (x *ListWorkflowStepsResponse) GetSteps() []*WorkflowStep {
 
 // ── Agent profiles / Repositories (read-only context) ────────────────────────
 type AgentProfile struct {
-	state             protoimpl.MessageState `protogen:"open.v1"`
-	Id                string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
-	AgentId           string                 `protobuf:"bytes,2,opt,name=agent_id,json=agentId,proto3" json:"agent_id,omitempty"`
-	DisplayName       string                 `protobuf:"bytes,3,opt,name=display_name,json=displayName,proto3" json:"display_name,omitempty"`
-	Name              string                 `protobuf:"bytes,4,opt,name=name,proto3" json:"name,omitempty"`
-	Model             string                 `protobuf:"bytes,5,opt,name=model,proto3" json:"model,omitempty"`
-	Mode              string                 `protobuf:"bytes,6,opt,name=mode,proto3" json:"mode,omitempty"`
-	FallbackModel     string                 `protobuf:"bytes,7,opt,name=fallback_model,json=fallbackModel,proto3" json:"fallback_model,omitempty"`
-	Kind              string                 `protobuf:"bytes,8,opt,name=kind,proto3" json:"kind,omitempty"`
-	Enabled           bool                   `protobuf:"varint,9,opt,name=enabled,proto3" json:"enabled,omitempty"`
-	RequireExactModel bool                   `protobuf:"varint,10,opt,name=require_exact_model,json=requireExactModel,proto3" json:"require_exact_model,omitempty"`
+	state       protoimpl.MessageState `protogen:"open.v1"`
+	Id          string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	AgentId     string                 `protobuf:"bytes,2,opt,name=agent_id,json=agentId,proto3" json:"agent_id,omitempty"`
+	DisplayName string                 `protobuf:"bytes,3,opt,name=display_name,json=displayName,proto3" json:"display_name,omitempty"`
+	Name        string                 `protobuf:"bytes,4,opt,name=name,proto3" json:"name,omitempty"`
+	Model       string                 `protobuf:"bytes,5,opt,name=model,proto3" json:"model,omitempty"`
+	Mode        string                 `protobuf:"bytes,6,opt,name=mode,proto3" json:"mode,omitempty"`
+	// Model that a session switches to when the start model is unavailable.
+	FallbackModel string `protobuf:"bytes,7,opt,name=fallback_model,json=fallbackModel,proto3" json:"fallback_model,omitempty"`
+	// "concrete" or "dynamic". A dynamic profile has no model of its own.
+	Kind              string `protobuf:"bytes,8,opt,name=kind,proto3" json:"kind,omitempty"`
+	Enabled           bool   `protobuf:"varint,9,opt,name=enabled,proto3" json:"enabled,omitempty"`
+	RequireExactModel bool   `protobuf:"varint,10,opt,name=require_exact_model,json=requireExactModel,proto3" json:"require_exact_model,omitempty"`
 	unknownFields     protoimpl.UnknownFields
 	sizeCache         protoimpl.SizeCache
 }
@@ -17089,19 +17091,116 @@ func (x *AgentProfile) GetRequireExactModel() bool {
 	return false
 }
 
-type ReplaceAgentProfileModelRequest struct {
+type ListAgentProfilesRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	ProfileId     string                 `protobuf:"bytes,1,opt,name=profile_id,json=profileId,proto3" json:"profile_id,omitempty"`
-	Field         string                 `protobuf:"bytes,2,opt,name=field,proto3" json:"field,omitempty"` // "start" or "fallback"
-	ExpectedModel string                 `protobuf:"bytes,3,opt,name=expected_model,json=expectedModel,proto3" json:"expected_model,omitempty"`
-	Model         string                 `protobuf:"bytes,4,opt,name=model,proto3" json:"model,omitempty"`
+	Page          *Page                  `protobuf:"bytes,1,opt,name=page,proto3" json:"page,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListAgentProfilesRequest) Reset() {
+	*x = ListAgentProfilesRequest{}
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[210]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListAgentProfilesRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListAgentProfilesRequest) ProtoMessage() {}
+
+func (x *ListAgentProfilesRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[210]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListAgentProfilesRequest.ProtoReflect.Descriptor instead.
+func (*ListAgentProfilesRequest) Descriptor() ([]byte, []int) {
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{210}
+}
+
+func (x *ListAgentProfilesRequest) GetPage() *Page {
+	if x != nil {
+		return x.Page
+	}
+	return nil
+}
+
+type ListAgentProfilesResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Profiles      []*AgentProfile        `protobuf:"bytes,1,rep,name=profiles,proto3" json:"profiles,omitempty"`
+	PageInfo      *PageInfo              `protobuf:"bytes,2,opt,name=page_info,json=pageInfo,proto3" json:"page_info,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListAgentProfilesResponse) Reset() {
+	*x = ListAgentProfilesResponse{}
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[211]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListAgentProfilesResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListAgentProfilesResponse) ProtoMessage() {}
+
+func (x *ListAgentProfilesResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[211]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListAgentProfilesResponse.ProtoReflect.Descriptor instead.
+func (*ListAgentProfilesResponse) Descriptor() ([]byte, []int) {
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{211}
+}
+
+func (x *ListAgentProfilesResponse) GetProfiles() []*AgentProfile {
+	if x != nil {
+		return x.Profiles
+	}
+	return nil
+}
+
+func (x *ListAgentProfilesResponse) GetPageInfo() *PageInfo {
+	if x != nil {
+		return x.PageInfo
+	}
+	return nil
+}
+
+type ReplaceAgentProfileModelRequest struct {
+	state     protoimpl.MessageState `protogen:"open.v1"`
+	ProfileId string                 `protobuf:"bytes,1,opt,name=profile_id,json=profileId,proto3" json:"profile_id,omitempty"`
+	// "start" or "fallback".
+	Field         string `protobuf:"bytes,2,opt,name=field,proto3" json:"field,omitempty"`
+	ExpectedModel string `protobuf:"bytes,3,opt,name=expected_model,json=expectedModel,proto3" json:"expected_model,omitempty"`
+	Model         string `protobuf:"bytes,4,opt,name=model,proto3" json:"model,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *ReplaceAgentProfileModelRequest) Reset() {
 	*x = ReplaceAgentProfileModelRequest{}
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[210]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[212]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -17113,7 +17212,7 @@ func (x *ReplaceAgentProfileModelRequest) String() string {
 func (*ReplaceAgentProfileModelRequest) ProtoMessage() {}
 
 func (x *ReplaceAgentProfileModelRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[210]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[212]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -17126,7 +17225,7 @@ func (x *ReplaceAgentProfileModelRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReplaceAgentProfileModelRequest.ProtoReflect.Descriptor instead.
 func (*ReplaceAgentProfileModelRequest) Descriptor() ([]byte, []int) {
-	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{210}
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{212}
 }
 
 func (x *ReplaceAgentProfileModelRequest) GetProfileId() string {
@@ -17158,16 +17257,18 @@ func (x *ReplaceAgentProfileModelRequest) GetModel() string {
 }
 
 type ReplaceAgentProfileModelResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Outcome       string                 `protobuf:"bytes,1,opt,name=outcome,proto3" json:"outcome,omitempty"` // "replaced", "unchanged" or "conflict"
-	CurrentModel  string                 `protobuf:"bytes,2,opt,name=current_model,json=currentModel,proto3" json:"current_model,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// "replaced", "unchanged" or "conflict".
+	Outcome string `protobuf:"bytes,1,opt,name=outcome,proto3" json:"outcome,omitempty"`
+	// The saved value after the call.
+	CurrentModel  string `protobuf:"bytes,2,opt,name=current_model,json=currentModel,proto3" json:"current_model,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *ReplaceAgentProfileModelResponse) Reset() {
 	*x = ReplaceAgentProfileModelResponse{}
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[211]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[213]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -17179,7 +17280,7 @@ func (x *ReplaceAgentProfileModelResponse) String() string {
 func (*ReplaceAgentProfileModelResponse) ProtoMessage() {}
 
 func (x *ReplaceAgentProfileModelResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[211]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[213]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -17192,7 +17293,7 @@ func (x *ReplaceAgentProfileModelResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReplaceAgentProfileModelResponse.ProtoReflect.Descriptor instead.
 func (*ReplaceAgentProfileModelResponse) Descriptor() ([]byte, []int) {
-	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{211}
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{213}
 }
 
 func (x *ReplaceAgentProfileModelResponse) GetOutcome() string {
@@ -17207,102 +17308,6 @@ func (x *ReplaceAgentProfileModelResponse) GetCurrentModel() string {
 		return x.CurrentModel
 	}
 	return ""
-}
-
-type ListAgentProfilesRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Page          *Page                  `protobuf:"bytes,1,opt,name=page,proto3" json:"page,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *ListAgentProfilesRequest) Reset() {
-	*x = ListAgentProfilesRequest{}
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[212]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *ListAgentProfilesRequest) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*ListAgentProfilesRequest) ProtoMessage() {}
-
-func (x *ListAgentProfilesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[212]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use ListAgentProfilesRequest.ProtoReflect.Descriptor instead.
-func (*ListAgentProfilesRequest) Descriptor() ([]byte, []int) {
-	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{212}
-}
-
-func (x *ListAgentProfilesRequest) GetPage() *Page {
-	if x != nil {
-		return x.Page
-	}
-	return nil
-}
-
-type ListAgentProfilesResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Profiles      []*AgentProfile        `protobuf:"bytes,1,rep,name=profiles,proto3" json:"profiles,omitempty"`
-	PageInfo      *PageInfo              `protobuf:"bytes,2,opt,name=page_info,json=pageInfo,proto3" json:"page_info,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *ListAgentProfilesResponse) Reset() {
-	*x = ListAgentProfilesResponse{}
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[213]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *ListAgentProfilesResponse) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*ListAgentProfilesResponse) ProtoMessage() {}
-
-func (x *ListAgentProfilesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[213]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use ListAgentProfilesResponse.ProtoReflect.Descriptor instead.
-func (*ListAgentProfilesResponse) Descriptor() ([]byte, []int) {
-	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{213}
-}
-
-func (x *ListAgentProfilesResponse) GetProfiles() []*AgentProfile {
-	if x != nil {
-		return x.Profiles
-	}
-	return nil
-}
-
-func (x *ListAgentProfilesResponse) GetPageInfo() *PageInfo {
-	if x != nil {
-		return x.PageInfo
-	}
-	return nil
 }
 
 type ExecutorProfile struct {
@@ -33849,7 +33854,12 @@ const file_kandev_plugin_v1_plugin_proto_rawDesc = "" +
 	"\x04kind\x18\b \x01(\tR\x04kind\x12\x18\n" +
 	"\aenabled\x18\t \x01(\bR\aenabled\x12.\n" +
 	"\x13require_exact_model\x18\n" +
-	" \x01(\bR\x11requireExactModel\"\x93\x01\n" +
+	" \x01(\bR\x11requireExactModel\"F\n" +
+	"\x18ListAgentProfilesRequest\x12*\n" +
+	"\x04page\x18\x01 \x01(\v2\x16.kandev.plugin.v1.PageR\x04page\"\x90\x01\n" +
+	"\x19ListAgentProfilesResponse\x12:\n" +
+	"\bprofiles\x18\x01 \x03(\v2\x1e.kandev.plugin.v1.AgentProfileR\bprofiles\x127\n" +
+	"\tpage_info\x18\x02 \x01(\v2\x1a.kandev.plugin.v1.PageInfoR\bpageInfo\"\x93\x01\n" +
 	"\x1fReplaceAgentProfileModelRequest\x12\x1d\n" +
 	"\n" +
 	"profile_id\x18\x01 \x01(\tR\tprofileId\x12\x14\n" +
@@ -33858,12 +33868,7 @@ const file_kandev_plugin_v1_plugin_proto_rawDesc = "" +
 	"\x05model\x18\x04 \x01(\tR\x05model\"a\n" +
 	" ReplaceAgentProfileModelResponse\x12\x18\n" +
 	"\aoutcome\x18\x01 \x01(\tR\aoutcome\x12#\n" +
-	"\rcurrent_model\x18\x02 \x01(\tR\fcurrentModel\"F\n" +
-	"\x18ListAgentProfilesRequest\x12*\n" +
-	"\x04page\x18\x01 \x01(\v2\x16.kandev.plugin.v1.PageR\x04page\"\x90\x01\n" +
-	"\x19ListAgentProfilesResponse\x12:\n" +
-	"\bprofiles\x18\x01 \x03(\v2\x1e.kandev.plugin.v1.AgentProfileR\bprofiles\x127\n" +
-	"\tpage_info\x18\x02 \x01(\v2\x1a.kandev.plugin.v1.PageInfoR\bpageInfo\"i\n" +
+	"\rcurrent_model\x18\x02 \x01(\tR\fcurrentModel\"i\n" +
 	"\x0fExecutorProfile\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12!\n" +
 	"\fdisplay_name\x18\x02 \x01(\tR\vdisplayName\x12#\n" +
@@ -35702,10 +35707,10 @@ var file_kandev_plugin_v1_plugin_proto_goTypes = []any{
 	(*ListWorkflowStepsRequest)(nil),                     // 214: kandev.plugin.v1.ListWorkflowStepsRequest
 	(*ListWorkflowStepsResponse)(nil),                    // 215: kandev.plugin.v1.ListWorkflowStepsResponse
 	(*AgentProfile)(nil),                                 // 216: kandev.plugin.v1.AgentProfile
-	(*ReplaceAgentProfileModelRequest)(nil),              // 217: kandev.plugin.v1.ReplaceAgentProfileModelRequest
-	(*ReplaceAgentProfileModelResponse)(nil),             // 218: kandev.plugin.v1.ReplaceAgentProfileModelResponse
-	(*ListAgentProfilesRequest)(nil),                     // 219: kandev.plugin.v1.ListAgentProfilesRequest
-	(*ListAgentProfilesResponse)(nil),                    // 220: kandev.plugin.v1.ListAgentProfilesResponse
+	(*ListAgentProfilesRequest)(nil),                     // 217: kandev.plugin.v1.ListAgentProfilesRequest
+	(*ListAgentProfilesResponse)(nil),                    // 218: kandev.plugin.v1.ListAgentProfilesResponse
+	(*ReplaceAgentProfileModelRequest)(nil),              // 219: kandev.plugin.v1.ReplaceAgentProfileModelRequest
+	(*ReplaceAgentProfileModelResponse)(nil),             // 220: kandev.plugin.v1.ReplaceAgentProfileModelResponse
 	(*ExecutorProfile)(nil),                              // 221: kandev.plugin.v1.ExecutorProfile
 	(*ListExecutorProfilesRequest)(nil),                  // 222: kandev.plugin.v1.ListExecutorProfilesRequest
 	(*ListExecutorProfilesResponse)(nil),                 // 223: kandev.plugin.v1.ListExecutorProfilesResponse
@@ -36386,8 +36391,8 @@ var file_kandev_plugin_v1_plugin_proto_depIdxs = []int32{
 	208, // 459: kandev.plugin.v1.Host.ListWorkflows:input_type -> kandev.plugin.v1.ListWorkflowsRequest
 	214, // 460: kandev.plugin.v1.Host.ListWorkflowSteps:input_type -> kandev.plugin.v1.ListWorkflowStepsRequest
 	211, // 461: kandev.plugin.v1.Host.ListWorkflowTransitionGroups:input_type -> kandev.plugin.v1.ListWorkflowTransitionGroupsRequest
-	219, // 462: kandev.plugin.v1.Host.ListAgentProfiles:input_type -> kandev.plugin.v1.ListAgentProfilesRequest
-	217, // 463: kandev.plugin.v1.Host.ReplaceAgentProfileModel:input_type -> kandev.plugin.v1.ReplaceAgentProfileModelRequest
+	217, // 462: kandev.plugin.v1.Host.ListAgentProfiles:input_type -> kandev.plugin.v1.ListAgentProfilesRequest
+	219, // 463: kandev.plugin.v1.Host.ReplaceAgentProfileModel:input_type -> kandev.plugin.v1.ReplaceAgentProfileModelRequest
 	222, // 464: kandev.plugin.v1.Host.ListExecutorProfiles:input_type -> kandev.plugin.v1.ListExecutorProfilesRequest
 	246, // 465: kandev.plugin.v1.Host.CheckpointExecutorResource:input_type -> kandev.plugin.v1.CheckpointExecutorResourceRequest
 	248, // 466: kandev.plugin.v1.Host.ReportExecutorProgress:input_type -> kandev.plugin.v1.ReportExecutorProgressRequest
@@ -36534,8 +36539,8 @@ var file_kandev_plugin_v1_plugin_proto_depIdxs = []int32{
 	209, // 607: kandev.plugin.v1.Host.ListWorkflows:output_type -> kandev.plugin.v1.ListWorkflowsResponse
 	215, // 608: kandev.plugin.v1.Host.ListWorkflowSteps:output_type -> kandev.plugin.v1.ListWorkflowStepsResponse
 	212, // 609: kandev.plugin.v1.Host.ListWorkflowTransitionGroups:output_type -> kandev.plugin.v1.ListWorkflowTransitionGroupsResponse
-	220, // 610: kandev.plugin.v1.Host.ListAgentProfiles:output_type -> kandev.plugin.v1.ListAgentProfilesResponse
-	218, // 611: kandev.plugin.v1.Host.ReplaceAgentProfileModel:output_type -> kandev.plugin.v1.ReplaceAgentProfileModelResponse
+	218, // 610: kandev.plugin.v1.Host.ListAgentProfiles:output_type -> kandev.plugin.v1.ListAgentProfilesResponse
+	220, // 611: kandev.plugin.v1.Host.ReplaceAgentProfileModel:output_type -> kandev.plugin.v1.ReplaceAgentProfileModelResponse
 	223, // 612: kandev.plugin.v1.Host.ListExecutorProfiles:output_type -> kandev.plugin.v1.ListExecutorProfilesResponse
 	247, // 613: kandev.plugin.v1.Host.CheckpointExecutorResource:output_type -> kandev.plugin.v1.CheckpointExecutorResourceResponse
 	249, // 614: kandev.plugin.v1.Host.ReportExecutorProgress:output_type -> kandev.plugin.v1.ReportExecutorProgressResponse

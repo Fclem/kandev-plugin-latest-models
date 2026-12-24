@@ -163,7 +163,7 @@ On a phone the same rows are stacked, with the switch beside the profile name.
 | --- | --- |
 | Kandev refuses or cannot check the model | No change. The card shows the reason until the next check |
 | Kandev is too old | No change. The card says so |
-| Kandev checked the profile less than five minutes before the new version appeared | Kandev refuses the version from its cached list. A session after that moves the profile |
+| Kandev listed the profile's models less than a minute ago, before the new version appeared | Kandev refuses the version. A session after that minute moves the profile |
 | Crash or restart during a write | The next check reads the profile and decides again |
 | Plugin disabled | Overrides stop. Switches are kept |
 | Plugin uninstalled | State is deleted. Profiles keep their concrete model |

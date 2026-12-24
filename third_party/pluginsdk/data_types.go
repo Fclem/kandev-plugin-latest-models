@@ -675,13 +675,15 @@ func workflowStepsToProto(items []WorkflowStep) []*pluginv1.WorkflowStep {
 
 // AgentProfile is the Go-native mirror of kandev.plugin.v1.AgentProfile.
 type AgentProfile struct {
-	ID                string
-	AgentID           string
-	DisplayName       string
-	Name              string
-	Model             string
-	Mode              string
-	FallbackModel     string
+	ID          string
+	AgentID     string
+	DisplayName string
+	Name        string
+	Model       string
+	Mode        string
+	// FallbackModel is the model a session switches to when Model is unavailable.
+	FallbackModel string
+	// Kind is "concrete" or "dynamic". A dynamic profile has no model of its own.
 	Kind              string
 	Enabled           bool
 	RequireExactModel bool
@@ -729,12 +731,13 @@ func executorProfilesToProto(profiles []ExecutorProfile) []*pluginv1.ExecutorPro
 
 func (a AgentProfile) toProto() *pluginv1.AgentProfile {
 	return &pluginv1.AgentProfile{
-		Id:                a.ID,
-		AgentId:           a.AgentID,
-		DisplayName:       a.DisplayName,
-		Name:              a.Name,
-		Model:             a.Model,
-		Mode:              a.Mode,
+		Id:          a.ID,
+		AgentId:     a.AgentID,
+		DisplayName: a.DisplayName,
+		Name:        a.Name,
+		Model:       a.Model,
+		Mode:        a.Mode,
+
 		FallbackModel:     a.FallbackModel,
 		Kind:              a.Kind,
 		Enabled:           a.Enabled,
@@ -747,12 +750,13 @@ func agentProfileFromProto(p *pluginv1.AgentProfile) AgentProfile {
 		return AgentProfile{}
 	}
 	return AgentProfile{
-		ID:                p.GetId(),
-		AgentID:           p.GetAgentId(),
-		DisplayName:       p.GetDisplayName(),
-		Name:              p.GetName(),
-		Model:             p.GetModel(),
-		Mode:              p.GetMode(),
+		ID:          p.GetId(),
+		AgentID:     p.GetAgentId(),
+		DisplayName: p.GetDisplayName(),
+		Name:        p.GetName(),
+		Model:       p.GetModel(),
+		Mode:        p.GetMode(),
+
 		FallbackModel:     p.GetFallbackModel(),
 		Kind:              p.GetKind(),
 		Enabled:           p.GetEnabled(),

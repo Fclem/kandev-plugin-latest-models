@@ -1283,8 +1283,9 @@ type HostClient interface {
 	ListWorkflowSteps(ctx context.Context, in *ListWorkflowStepsRequest, opts ...grpc.CallOption) (*ListWorkflowStepsResponse, error)
 	ListWorkflowTransitionGroups(ctx context.Context, in *ListWorkflowTransitionGroupsRequest, opts ...grpc.CallOption) (*ListWorkflowTransitionGroupsResponse, error)
 	ListAgentProfiles(ctx context.Context, in *ListAgentProfilesRequest, opts ...grpc.CallOption) (*ListAgentProfilesResponse, error)
-	// Replaces one model field of a saved instance-wide profile when it still
-	// holds expected_model. Requires api_write:agent_profiles.
+	// Conditional write — capability api_write:agent_profiles. Replaces one model
+	// field of an instance-wide profile only while it holds expected_model and
+	// the profile itself offers the new model.
 	ReplaceAgentProfileModel(ctx context.Context, in *ReplaceAgentProfileModelRequest, opts ...grpc.CallOption) (*ReplaceAgentProfileModelResponse, error)
 	ListExecutorProfiles(ctx context.Context, in *ListExecutorProfilesRequest, opts ...grpc.CallOption) (*ListExecutorProfilesResponse, error)
 	// Operation-bound callbacks available only to executor-provider plugins.
@@ -2801,8 +2802,9 @@ type HostServer interface {
 	ListWorkflowSteps(context.Context, *ListWorkflowStepsRequest) (*ListWorkflowStepsResponse, error)
 	ListWorkflowTransitionGroups(context.Context, *ListWorkflowTransitionGroupsRequest) (*ListWorkflowTransitionGroupsResponse, error)
 	ListAgentProfiles(context.Context, *ListAgentProfilesRequest) (*ListAgentProfilesResponse, error)
-	// Replaces one model field of a saved instance-wide profile when it still
-	// holds expected_model. Requires api_write:agent_profiles.
+	// Conditional write — capability api_write:agent_profiles. Replaces one model
+	// field of an instance-wide profile only while it holds expected_model and
+	// the profile itself offers the new model.
 	ReplaceAgentProfileModel(context.Context, *ReplaceAgentProfileModelRequest) (*ReplaceAgentProfileModelResponse, error)
 	ListExecutorProfiles(context.Context, *ListExecutorProfilesRequest) (*ListExecutorProfilesResponse, error)
 	// Operation-bound callbacks available only to executor-provider plugins.

@@ -6,49 +6,22 @@ import (
 	pluginv1 "github.com/kdlbs/kandev/pluginsdk/proto/kandev/plugin/v1"
 )
 
-// ProfileModelField names the model setting of an agent profile to replace.
-type ProfileModelField string
-
-const (
-	ProfileModelStart    ProfileModelField = "start"
-	ProfileModelFallback ProfileModelField = "fallback"
-)
-
-// ProfileModelOutcome reports what a replacement did.
-type ProfileModelOutcome string
-
-const (
-	ProfileModelReplaced  ProfileModelOutcome = "replaced"
-	ProfileModelUnchanged ProfileModelOutcome = "unchanged"
-	ProfileModelConflict  ProfileModelOutcome = "conflict"
-)
-
-// ReplaceProfileModelInput replaces Expected with Model in one field.
-type ReplaceProfileModelInput struct {
-	ProfileID string
-	Field     ProfileModelField
-	Expected  string
-	Model     string
-}
-
-// ReplaceProfileModelResult carries the model that is saved after the call.
-type ReplaceProfileModelResult struct {
-	Outcome      ProfileModelOutcome
-	CurrentModel string
-}
-
-// AgentProfileModelHost is an optional Host extension.
+// AgentProfileModelHost is an optional Host extension. It is kept separate
+// from Host so existing host implementations remain source-compatible.
 type AgentProfileModelHost interface {
 	AgentProfileModels() AgentProfileModelWriter
 }
 
-// AgentProfileModelWriter changes the model of a saved instance-wide profile.
-// It requires api_write:agent_profiles and works without a live caller.
+// AgentProfileModelWriter changes the saved models of instance-wide agent
+// profiles. It requires api_write:agent_profiles.
 type AgentProfileModelWriter interface {
+	// Replace saves in.Model only while the field still holds in.Expected and
+	// the profile itself offers in.Model. A repeated call reports
+	// ProfileModelUnchanged, so it is safe to retry.
 	Replace(ctx context.Context, in ReplaceProfileModelInput) (*ReplaceProfileModelResult, error)
 }
 
-// AgentProfileModels returns the optional profile model writer.
+// AgentProfileModels returns the optional agent-profile model writer.
 func AgentProfileModels(host Host) (AgentProfileModelWriter, bool) {
 	provider, ok := host.(AgentProfileModelHost)
 	if !ok {
@@ -57,12 +30,51 @@ func AgentProfileModels(host Host) (AgentProfileModelWriter, bool) {
 	return provider.AgentProfileModels(), true
 }
 
-type grpcAgentProfileModelWriter struct {
-	client pluginv1.HostClient
+// ProfileModelField selects the profile setting to replace.
+type ProfileModelField string
+
+const (
+	// ProfileModelStart is the model of a new session.
+	ProfileModelStart ProfileModelField = "start"
+	// ProfileModelFallback is the model a session switches to when the start
+	// model is unavailable.
+	ProfileModelFallback ProfileModelField = "fallback"
+)
+
+// ProfileModelOutcome reports what Replace did.
+type ProfileModelOutcome string
+
+const (
+	// ProfileModelReplaced means the new model was saved.
+	ProfileModelReplaced ProfileModelOutcome = "replaced"
+	// ProfileModelUnchanged means the field already held the new model.
+	ProfileModelUnchanged ProfileModelOutcome = "unchanged"
+	// ProfileModelConflict means the field held neither the expected nor the
+	// new model. Nothing was saved.
+	ProfileModelConflict ProfileModelOutcome = "conflict"
+)
+
+// ReplaceProfileModelInput is one conditional model change.
+type ReplaceProfileModelInput struct {
+	ProfileID string
+	Field     ProfileModelField
+	Expected  string
+	Model     string
+}
+
+// ReplaceProfileModelResult holds the outcome and the value that is saved after
+// the call.
+type ReplaceProfileModelResult struct {
+	Outcome      ProfileModelOutcome
+	CurrentModel string
 }
 
 func (h *grpcHostClient) AgentProfileModels() AgentProfileModelWriter {
 	return grpcAgentProfileModelWriter{client: h.client}
+}
+
+type grpcAgentProfileModelWriter struct {
+	client pluginv1.HostClient
 }
 
 func (w grpcAgentProfileModelWriter) Replace(ctx context.Context, in ReplaceProfileModelInput) (*ReplaceProfileModelResult, error) {
@@ -92,4 +104,14 @@ func (s *grpcHostServer) ReplaceAgentProfileModel(ctx context.Context, req *plug
 	return &pluginv1.ReplaceAgentProfileModelResponse{
 		Outcome: string(result.Outcome), CurrentModel: result.CurrentModel,
 	}, nil
+}
+
+func (UnimplementedHostData) AgentProfileModels() AgentProfileModelWriter {
+	return unimplementedAgentProfileModelWriter{}
+}
+
+type unimplementedAgentProfileModelWriter struct{}
+
+func (unimplementedAgentProfileModelWriter) Replace(context.Context, ReplaceProfileModelInput) (*ReplaceProfileModelResult, error) {
+	return nil, errUnimplementedHostData("agent_profile_models")
 }
