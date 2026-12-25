@@ -13,6 +13,11 @@ Open **Settings > Plugins > Latest Models** as an administrator.
 
 - A new version is noticed when a session of that profile reports it. That session
   still uses the old version. The next new session uses the new one.
+- Kandev can refuse a version that appeared less than a minute ago. The page shows that,
+  and a later session of the profile moves it up.
+- **Require exact model:** if the agent stops offering the old version, such a profile
+  cannot start a session, so it never reports the new version. Change its model once by
+  hand.
 - Running and resumed sessions keep their model. So do fallback models and workflow
   rules that name a model.
 - If you pick another model in Kandev, the plugin follows that one. If you pick an
@@ -55,4 +60,10 @@ make verify-package-host KANDEV_TOOLING=/path/to/kandev/apps/backend
 
 1. Remove `third_party/` and the `replace` in `go.mod`, and require that version.
 2. Use the same version of `@kdlbs/plugin-sdk`, and set `min_kandev_version`.
-3. Run `make sdk-check`. It fails until then, and so does `make package`.
+3. Set the same version in the Makefile's `sdk-check`, and set `.kandev-tooling-ref` to
+   the commit of that Kandev release.
+4. Remove the "Not installable" note above.
+5. Run `make sdk-check` and `make verify-package`. Both fail until then.
+
+For the first release, push the tag `v0.1.0`. The manual release workflow always raises
+the version, so it would skip 0.1.0. Use it for later releases.
