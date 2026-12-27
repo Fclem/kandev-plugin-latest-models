@@ -28,6 +28,6 @@ require (
 	gopkg.in/yaml.v3 v3.0.1 // indirect
 )
 
-// No published SDK has AgentProfileModels yet. Remove this and third_party/ when
-// one does, and require that version.
+// No published SDK has AgentProfileModels and AgentProfileModelLists yet. Remove this
+// and third_party/ when one does, and require that version.
 replace github.com/kdlbs/kandev/pluginsdk => ./third_party/pluginsdk

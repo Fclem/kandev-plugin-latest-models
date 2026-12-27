@@ -1,0 +1,353 @@
+package follow
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"testing"
+	"testing/synctest"
+	"time"
+
+	"github.com/kdlbs/kandev/pluginsdk"
+	"github.com/stretchr/testify/require"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
+
+	"kandev-plugin-latest-models/server/internal/family"
+)
+
+var (
+	flash    = family.Model{ID: "a/flash", Name: "Flash 4"}
+	flash5   = family.Model{ID: "a/flash-5", Name: "Flash 5"}
+	accountA = []family.Model{opus55, opus56}
+	accountB = []family.Model{opus57}
+)
+
+func unavailable(context.Context) ([]family.Model, error) {
+	return nil, status.Error(codes.Unavailable, "exec /home/person/agent")
+}
+
+func TestTurningOnMovesAProfileThatNeverRan(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		start   string
+		known   []family.Model
+		offered []family.Model
+		want    family.Model
+	}{
+		{"the agent still offers the old version", opus55.ID, nil, []family.Model{opus55, opus57, sol61}, opus57},
+		{"the agent dropped the old version", opus55.ID, nil, []family.Model{opus57}, opus57},
+		{"version only in the display name", flash.ID, nil, []family.Model{flash, flash5}, flash5},
+		{"another account's list lacks the model", flash.ID, []family.Model{sol6}, []family.Model{flash, flash5}, flash5},
+		{"another account's list has no version", flash.ID, []family.Model{{ID: flash.ID, Name: "Flash"}}, []family.Model{flash, flash5}, flash5},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e, host := setup(t, tc.start)
+			host.offer(tc.offered...)
+			if tc.known != nil {
+				reportModels(t, e, "p", tc.known...)
+			}
+			require.True(t, row(t, e, "p").CanFollow)
+			turnOn(t, e, "p")
+			got := row(t, e, "p")
+			require.Equal(t, tc.want, got.Model)
+			require.Equal(t, &tc.want, got.Latest)
+			require.Equal(t, readTime, got.SeenAt)
+			require.Equal(t, tc.start, got.Change.From)
+			require.Nil(t, got.Failure)
+			require.Equal(t, 1, host.readCount())
+		})
+	}
+}
+
+func TestAVersionInTheDisplayNameMakesANormalRow(t *testing.T) {
+	e, host := setup(t, flash.ID)
+	host.offer(flash)
+	turnOn(t, e, "p")
+	got := row(t, e, "p")
+	require.Equal(t, "Flash", got.Family)
+	require.Equal(t, &flash, got.Latest)
+	require.Empty(t, host.writes)
+}
+
+func TestTurningOnRefusesWithoutAChange(t *testing.T) {
+	for _, tc := range []struct {
+		model     string
+		confirmed bool
+		want      error
+	}{
+		{"default", true, ErrMovingModel},
+		{"opus", true, ErrMovingModel},
+		{"opus[1m]", true, ErrMovingModel},
+		{"", true, ErrMovingModel},
+		{opus55.ID, false, ErrExactUnconfirmed},
+	} {
+		t.Run(tc.model, func(t *testing.T) {
+			// The page still shows another Start model and no exact rule.
+			e, host := setup(t, tc.model)
+			host.offer(opus55, opus57, family.Model{ID: tc.model, Name: "Opus 5.5"})
+			checked, err := e.SetSwitch(t.Context(), "p", true, tc.confirmed)
+			require.ErrorIs(t, err, tc.want)
+			require.Nil(t, checked)
+			require.Empty(t, host.state)
+			require.Zero(t, host.readCount())
+			require.Equal(t, errors.Is(tc.want, ErrExactUnconfirmed), row(t, e, "p").CanFollow)
+		})
+	}
+}
+
+func TestAKandevWithoutTheReadUsesTheKnownList(t *testing.T) {
+	t.Run("switch turned on", func(t *testing.T) {
+		e, _ := setup(t, opus55.ID)
+		reportModels(t, e, "p", opus55, opus57)
+		turnOn(t, e, "p")
+		require.Equal(t, opus57, row(t, e, "p").Model)
+		require.Nil(t, row(t, e, "p").Failure)
+	})
+	t.Run("session report", func(t *testing.T) {
+		e, _ := setup(t, opus55.ID)
+		turnOn(t, e, "p")
+		reportModels(t, e, "p", opus55, opus57)
+		require.NoError(t, check(t, e, Cause{Reported: []family.Model{opus55, opus57}}))
+		require.Equal(t, opus57, row(t, e, "p").Model)
+		require.Nil(t, row(t, e, "p").Failure)
+	})
+	t.Run("a later report wins over the one that started the check", func(t *testing.T) {
+		e, host := setup(t, opus55.ID)
+		turnOn(t, e, "p")
+		reportModels(t, e, "p", opus55, opus57)
+		reportModels(t, e, "p", opus55)
+		require.NoError(t, check(t, e, Cause{Reported: []family.Model{opus55, opus57}}))
+		require.Equal(t, &opus55, row(t, e, "p").Latest)
+		require.Empty(t, host.writes)
+	})
+	t.Run("list of an earlier read", func(t *testing.T) {
+		e, host := setup(t, opus55.ID)
+		host.offer(opus55)
+		turnOn(t, e, "p")
+		host.onRead = nil
+		reportModels(t, e, "p", opus55, opus57)
+		require.Equal(t, &opus55, row(t, e, "p").Latest)
+		require.NoError(t, check(t, e, Cause{Reported: []family.Model{opus55, opus57}}))
+		require.Empty(t, host.writes)
+		reportModels(t, e, "p", opus55, opus57)
+		require.NoError(t, check(t, e, Cause{Reported: []family.Model{opus55, opus57}}))
+		require.Equal(t, opus57, row(t, e, "p").Model)
+	})
+}
+
+func TestAFailedReadStopsTheCheck(t *testing.T) {
+	for _, tc := range []struct {
+		err  error
+		want Failure
+	}{
+		{status.Error(codes.FailedPrecondition, "This profile uses a custom provider."), Failure{"refused", "This profile uses a custom provider."}},
+		{status.Error(codes.Unavailable, "probe path /secret"), Failure{"unavailable", ""}},
+		{status.Error(codes.PermissionDenied, "x"), Failure{"denied", ""}},
+		{errors.New("x"), Failure{"failed", ""}},
+	} {
+		e, host := setup(t, opus55.ID)
+		reportModels(t, e, "p", opus55, opus57) // from an earlier account
+		host.onRead = func(context.Context) ([]family.Model, error) { return nil, tc.err }
+		turnOn(t, e, "p")
+		got := row(t, e, "p")
+		require.Equal(t, opus55, got.Model)
+		require.Equal(t, &tc.want, got.Failure)
+		require.True(t, got.On)
+		require.Empty(t, host.writes)
+	}
+}
+
+func TestADeletedProfileIsForgotten(t *testing.T) {
+	e, host := setup(t, opus55.ID)
+	host.offer(opus55, opus57)
+	turnOn(t, e, "p")
+	require.Len(t, host.state, 3)
+	host.profiles = host.profiles[:1]
+	host.onRead = func(context.Context) ([]family.Model, error) { return nil, status.Error(codes.NotFound, "gone") }
+
+	failures := 0
+	host.onState = func(_ context.Context, op, key string, apply func()) error {
+		if op == "delete" && strings.HasPrefix(key, changePrefix) && failures == 0 {
+			failures++
+			return status.Error(codes.Unavailable, "database is locked")
+		}
+		apply()
+		return nil
+	}
+	e.checkAll(t.Context())
+	require.Contains(t, host.state, switchPrefix+"p", "the switch goes last, so an interrupted cleanup is repeated")
+	e.checkAll(t.Context())
+	require.Empty(t, host.state)
+	reads := host.readCount()
+	e.checkAll(t.Context())
+	require.Equal(t, reads, host.readCount())
+}
+
+func TestAProfileMissingFromThePagesKeepsItsSwitch(t *testing.T) {
+	for name, cause := range map[string]Cause{
+		"after a read":     {},
+		"session's report": {Reported: []family.Model{opus55, opus57}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			e, host := setup(t, opus55.ID)
+			host.offer(opus55)
+			turnOn(t, e, "p")
+			host.offer(opus55, opus57)
+			all := host.profiles
+			host.profiles = all[:1]
+			require.Error(t, check(t, e, cause))
+			host.profiles = all
+			got := row(t, e, "p")
+			require.True(t, got.On)
+			require.Equal(t, &Failure{Code: "failed"}, got.Failure)
+			require.Empty(t, host.writes)
+		})
+	}
+}
+
+func TestOnlyAReportWithAHigherVersionStartsARead(t *testing.T) {
+	e, host := setup(t, opus55.ID)
+	host.offer(opus55)
+	turnOn(t, e, "p")
+	require.NoError(t, check(t, e, Cause{Reported: []family.Model{opus55, sol61}}))
+	require.Equal(t, 1, host.readCount())
+
+	require.NoError(t, check(t, e, Cause{Reported: []family.Model{opus55, opus57}}))
+	require.Equal(t, 2, host.readCount())
+	require.Empty(t, host.writes, "the profile's own list decides")
+
+	host.onRead = unavailable
+	require.Error(t, check(t, e, Cause{Reported: []family.Model{opus55, opus57}}))
+	require.NoError(t, check(t, e, Cause{Reported: []family.Model{opus55}}))
+	require.Equal(t, 3, host.readCount())
+	require.Equal(t, &Failure{Code: "unavailable"}, row(t, e, "p").Failure, "nothing was checked since")
+	host.offer(opus55)
+	require.NoError(t, check(t, e, Cause{}))
+	require.Nil(t, row(t, e, "p").Failure)
+}
+
+func TestAnOffProfileIsNotRead(t *testing.T) {
+	e, host := setup(t, opus55.ID)
+	host.offer(opus55, opus57)
+	require.NoError(t, check(t, e, Cause{Reported: []family.Model{opus55, opus57}}))
+	e.checkAll(t.Context())
+	require.Zero(t, host.readCount())
+}
+
+func TestAReportNeverReplacesTheProfilesOwnList(t *testing.T) {
+	for _, during := range []bool{true, false} {
+		e, host := setup(t, opus55.ID)
+		reportModels(t, e, "p", accountA...)
+		host.onRead = func(context.Context) ([]family.Model, error) {
+			if during {
+				reportModels(t, e, "p", accountA...)
+			}
+			return accountB, nil
+		}
+		turnOn(t, e, "p")
+		reportModels(t, e, "p", accountA...)
+		got := row(t, e, "p")
+		require.Equal(t, opus57, got.Model)
+		require.Equal(t, &opus57, got.Latest)
+		require.Equal(t, readTime, got.SeenAt)
+	}
+}
+
+func TestTheLatestReadWinsWithoutComparingTimes(t *testing.T) {
+	e, host := setup(t, opus55.ID)
+	host.offer(accountA...)
+	turnOn(t, e, "p")
+	host.offer(accountB...)
+	turnOff(t, e, "p")
+	turnOn(t, e, "p")
+	host.setModel("p", opus55.ID)
+	host.offer(accountA...) // Kandev reuses its first list, with its first time
+	turnOff(t, e, "p")
+	turnOn(t, e, "p")
+	require.Equal(t, opus56, row(t, e, "p").Model)
+	require.Equal(t, &opus56, row(t, e, "p").Latest)
+}
+
+func liveSetup(t *testing.T) (*Engine, *fakeHost) {
+	_, host := setup(t, opus55.ID)
+	return New(func() pluginsdk.Host { return host }, time.Now), host
+}
+
+func TestEachCheckGetsItsFullTimeLimit(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		e, host := liveSetup(t)
+		host.profiles = append(host.profiles, pluginsdk.AgentProfile{ID: "third", Model: opus55.ID})
+		host.onRead = func(ctx context.Context) ([]family.Model, error) {
+			select {
+			case <-time.After(checkTimeout - time.Second):
+				return []family.Model{opus57}, nil
+			case <-ctx.Done():
+				return nil, ctx.Err()
+			}
+		}
+		var checks []<-chan struct{}
+		for _, id := range []string{"p", "other", "third"} {
+			checked, err := e.SetSwitch(t.Context(), id, true, true)
+			require.NoError(t, err)
+			checks = append(checks, checked)
+		}
+		for _, checked := range checks {
+			<-checked
+		}
+		for _, id := range []string{"p", "other", "third"} {
+			require.Equal(t, opus57, row(t, e, id).Model)
+		}
+	})
+}
+
+func TestTheHourlyCheckMovesAProfileWithoutASession(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		e, host := liveSetup(t)
+		host.offer(opus55)
+		turnOn(t, e, "p")
+		go e.Watch(t.Context())
+		time.Sleep(time.Minute + time.Second)
+		require.Equal(t, 2, host.readCount())
+		host.offer(opus55, opus57)
+		time.Sleep(time.Hour - time.Minute)
+		require.Equal(t, opus55.ID, row(t, e, "p").Model.ID)
+		time.Sleep(time.Minute)
+		require.Equal(t, opus57, row(t, e, "p").Model)
+		require.Equal(t, 3, host.readCount())
+	})
+}
+
+func TestTheHourlyCheckEndsWithoutTheRead(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		e, host := liveSetup(t)
+		turnOn(t, e, "p")
+		reportModels(t, e, "p", opus55, opus57)
+		restarted := New(func() pluginsdk.Host { return host }, time.Now)
+		restarted.Watch(t.Context()) // returns by itself
+		require.Empty(t, host.writes)
+		require.Nil(t, row(t, restarted, "p").Failure)
+		require.Equal(t, &opus57, row(t, restarted, "p").Latest)
+	})
+}
+
+func TestARowStillChecksWhenItsCheckEndsWhileTheRowsAreRead(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		e, host := liveSetup(t)
+		release := make(chan struct{})
+		host.onRead = func(context.Context) ([]family.Model, error) {
+			<-release
+			return []family.Model{opus57}, nil
+		}
+		checked, err := e.SetSwitch(t.Context(), "p", true, true)
+		require.NoError(t, err)
+		synctest.Wait()
+		host.onProfiles = func() {
+			host.onProfiles = nil
+			close(release)
+			<-checked
+		}
+		require.True(t, row(t, e, "p").Checking)
+		require.False(t, row(t, e, "p").Checking)
+	})
+}

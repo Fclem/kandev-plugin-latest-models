@@ -39,6 +39,7 @@ func TestParseRefusesModelsWithoutARecognizableVersion(t *testing.T) {
 		{ID: "default", Name: "Default (Opus 5.6)"},
 		{ID: "anthropic/claude-sonnet-latest", Name: "Claude Sonnet 5.6"},
 		{ID: "sonnet", Name: "Sonnet 5.6 (latest)"},
+		{ID: "opus", Name: "Opus 5.6"}, {ID: "Haiku[1m]", Name: "Haiku 5"}, {ID: "fable", Name: "Fable 1"},
 		{ID: "auto"}, {ID: ""}, {ID: "openai/"}, {ID: "openai/5.6"},
 		{ID: "openai/gpt-4o-2024-11-20"},
 		{ID: "gpt-oss-120b"},
@@ -87,4 +88,14 @@ func TestNewerIgnoresSnapshotsAndTrailingZeros(t *testing.T) {
 	require.False(t, parse("opus-5.0").Newer(parse("opus-5")))
 	require.False(t, parse("opus-5").Newer(parse("opus-5.0")))
 	require.True(t, parse("opus-5.0.1").Newer(parse("opus-5")))
+}
+
+func TestFollowable(t *testing.T) {
+	for id, want := range map[string]bool{
+		"claude-opus-5-6": true, "a/deepseek-flash": true, "opusplan": true, "a/opus": true,
+		"": false, "a/": false, "default": false, "auto": false, "a/claude-sonnet-latest": false,
+		"opus": false, "opus[1m]": false, "Sonnet": false, "haiku": false, "fable": false,
+	} {
+		require.Equal(t, want, Followable(id), id)
+	}
 }

@@ -10,8 +10,15 @@ await import("../ui/bundle.js");
 
 const profile = {
   id: "p", agent: "OMP", name: "Main", model: { id: "a/opus-5-5", name: "Opus 5.5" }, family: "Opus",
-  latest: { id: "a/opus-5-6", name: "Opus 5.6" }, seen_at: "t", on: false, checking: false, require_exact: false,
+  latest: { id: "a/opus-5-6", name: "Opus 5.6" }, seen_at: "t", on: false, can_follow: true, checking: false, require_exact: false,
 };
+
+// deferred is an answer that a test gives later.
+function deferred() {
+  let resolve, reject;
+  const promise = new Promise((ok, fail) => ([resolve, reject] = [ok, fail]));
+  return { promise, resolve, reject };
+}
 
 // mount renders the card over an action handler and returns what it shows.
 async function mount(handler) {
@@ -89,22 +96,65 @@ test("an exact model needs confirmation only to turn on", async () => {
   assert.equal(card.find("dialog").length, 0);
   await card.toggle(true);
   await card.click("Turn on");
-  assert.deepEqual(card.calls[1][1], { profile_id: "p", on: true });
+  assert.deepEqual(card.calls[1][1], { profile_id: "p", on: true, exact_confirmed: true });
   await card.toggle(false);
   assert.deepEqual(card.calls[2][1], { profile_id: "p", on: false });
 });
 
-test("a model without a version can be switched off but not on", async () => {
-  const none = { ...profile, family: undefined, latest: undefined, model: { id: "default", name: "" } };
-  const card = await mount(() => ({ profiles: [none, { ...none, id: "q", on: true }] }));
-  assert.deepEqual(card.find("Switch").map((s) => s.props.disabled), [true, false]);
+test("the plugin asks for the confirmation that an outdated card did not", async () => {
+  const exact = { ...profile, require_exact: true };
+  const card = await mount((key, body) => {
+    if (key === "follow.list") return { profiles: [profile] };
+    return body.exact_confirmed ? { profiles: [{ ...exact, on: true }] } : { profiles: [exact], refused: "confirm_exact" };
+  });
+  await card.toggle(true);
+  assert.equal(card.find("Switch")[0].props.checked, false);
+  await card.click("Turn on");
+  assert.deepEqual(card.calls[2][1], { profile_id: "p", on: true, exact_confirmed: true });
+  assert.equal(card.find("Switch")[0].props.checked, true);
+});
+
+test("the plugin decides which switches can be turned on", async () => {
+  const none = { ...profile, family: undefined, latest: undefined, model: { id: "a/flash", name: "" } };
+  const alias = { ...none, model: { id: "default", name: "" }, can_follow: false };
+  const card = await mount(() => ({
+    profiles: [none, { ...none, id: "q", on: true }, alias, { ...alias, id: "r", on: true }],
+  }));
+  assert.deepEqual(card.find("Switch").map((s) => s.props.disabled), [false, false, true, false]);
+  assert.equal(card.text().match(/Turn this on to look for it/g)?.length, 1, "only for the one that can be turned on");
+  assert.equal(card.text().match(/cannot be followed/g).length, 3);
+});
+
+test("a start model that became an alias is refused and shown", async () => {
+  const card = await mount((key) =>
+    key === "follow.list"
+      ? { profiles: [profile] }
+      : {
+          profiles: [{ ...profile, family: undefined, latest: undefined, can_follow: false, model: { id: "opus", name: "" } }],
+          refused: "moving_model",
+        },
+  );
+  await card.toggle(true);
+  assert.equal(card.find("Switch")[0].props.disabled, true);
   assert.match(card.text(), /cannot be followed/);
 });
 
+test("a list without the family does not name a session as its source", async () => {
+  const card = await mount(() => ({ profiles: [{ ...profile, latest: undefined }, { ...profile, id: "q", latest: undefined, seen_at: "" }] }));
+  assert.match(card.text(), /The last model list has no model of this family/);
+  assert.match(card.text(), /No models seen yet\. Turn this on or start a session to find them/);
+});
+
 test("every failure code has a message", async () => {
-  for (const code of ["refused", "unavailable", "denied", "unsupported", "failed"]) {
+  for (const code of ["refused", "unavailable", "denied", "unsupported", "failed", "unconfirmed"]) {
     const card = await mount(() => ({ profiles: [{ ...profile, on: true, failure: { code, message: "Why." } }] }));
-    assert.match(card.text(), /Not changed/);
+    if (code === "unconfirmed") {
+      assert.match(card.text(), /not confirmed/);
+      assert.doesNotMatch(card.text(), /Not changed/);
+    } else {
+      assert.match(card.text(), /Not changed/);
+      assert.doesNotMatch(card.text(), /next session/);
+    }
   }
 });
 
@@ -133,4 +183,108 @@ test("polls only while a check runs and stops on unmount", async (t) => {
   await act(async () => running.root.unmount());
   mock.timers.tick(10000);
   assert.equal(running.calls.length, 1);
+});
+
+for (const outcome of ["answers", "fails"]) {
+  test(`a list request that ${outcome} after a switch change cannot undo it`, async (t) => {
+    mock.timers.enable({ apis: ["setTimeout"] });
+    t.after(() => mock.timers.reset());
+    const poll = deferred();
+    const checking = { ...profile, on: true, checking: true };
+    const card = await mount((key, _body, call) => {
+      if (key === "follow.set") return { profiles: [{ ...checking, on: false }] };
+      if (call === 2) return poll.promise;
+      return { profiles: [checking] };
+    });
+    await act(async () => mock.timers.tick(2000));
+    await card.toggle(false);
+    await act(async () => (outcome === "answers" ? poll.resolve({ profiles: [{ ...profile, on: true }] }) : poll.reject(new Error("503"))));
+    assert.equal(card.find("Switch")[0].props.checked, false);
+    assert.equal(card.find("Button", "Try again").length, 0);
+    assert.match(card.text(), /Checking/);
+    await act(async () => mock.timers.tick(2000));
+    assert.equal(card.calls.length, 4, "the card still polls");
+  });
+}
+
+test("retry waits for a switch change", async (t) => {
+  mock.timers.enable({ apis: ["setTimeout"] });
+  t.after(() => mock.timers.reset());
+  const change = deferred();
+  const card = await mount((key, _body, call) => {
+    if (key === "follow.set") return change.promise;
+    if (call === 2) throw new Error("503");
+    return { profiles: [{ ...profile, checking: true }] };
+  });
+  await act(async () => mock.timers.tick(2000));
+  assert.equal(card.find("Button", "Try again")[0].props.disabled, false);
+  await card.toggle(true);
+  assert.equal(card.find("Button", "Try again")[0].props.disabled, true);
+  assert.equal(card.find("Switch")[0].props.disabled, true);
+  await act(async () => mock.timers.tick(10000));
+  assert.equal(card.calls.length, 3, "no list request while the change is saved");
+  await act(async () => change.resolve({ profiles: [{ ...profile, on: true }] }));
+  assert.equal(card.find("Switch")[0].props.checked, true);
+  assert.equal(card.find("Button", "Try again").length, 0);
+});
+
+test("a switch change that returns an error is loaded, not repeated", async (t) => {
+  mock.timers.enable({ apis: ["setTimeout"] });
+  t.after(() => mock.timers.reset());
+  for (const on of [true, false]) {
+    // Kandev saved it. Its check still runs in the next answer.
+    const card = await mount((key, _body, call) => {
+      if (key === "follow.set") throw new Error("503");
+      return { profiles: [{ ...profile, on: call === 1 ? !on : on, checking: call === 3 }] };
+    });
+    await card.toggle(on);
+    assert.equal(card.find("Switch")[0].props.checked, on);
+    assert.match(card.text(), /Checking/);
+    assert.doesNotMatch(card.text(), /could not be changed/);
+    await act(async () => mock.timers.tick(2000));
+    assert.doesNotMatch(card.text(), /Checking/);
+    assert.deepEqual(card.calls.map(([key]) => key), ["follow.list", "follow.set", "follow.list", "follow.list"]);
+  }
+});
+
+test("a change that is still being saved ends without another action", async (t) => {
+  mock.timers.enable({ apis: ["setTimeout"] });
+  t.after(() => mock.timers.reset());
+  const card = await mount((key, _body, call) => {
+    if (key === "follow.set") throw new Error("timeout");
+    return { profiles: [call < 4 ? { ...profile, checking: call === 3 } : { ...profile, on: true, model: profile.latest }] };
+  });
+  await card.toggle(true);
+  assert.match(card.text(), /Checking/);
+  await act(async () => mock.timers.tick(2000));
+  assert.equal(card.find("Switch")[0].props.checked, true);
+  assert.doesNotMatch(card.text(), /could not be changed/);
+});
+
+test("an error stays while the switch is not as asked", async () => {
+  let works = false;
+  const card = await mount((key, body) => {
+    if (key === "follow.set" && !works) throw new Error("503");
+    return { profiles: [{ ...profile, on: body.on ?? false }] };
+  });
+  await card.toggle(true);
+  assert.match(card.text(), /The switch could not be changed/);
+  assert.equal(card.find("Switch")[0].props.disabled, false);
+  works = true;
+  await card.toggle(true);
+  assert.equal(card.find("Switch")[0].props.checked, true);
+  assert.doesNotMatch(card.text(), /could not be changed/);
+});
+
+test("switches stay disabled until the rows after a failed change are loaded", async () => {
+  const card = await mount((_key, _body, call) => {
+    if (call === 2 || call === 3) throw new Error("503");
+    return { profiles: [{ ...profile, on: call > 3 }] };
+  });
+  await card.toggle(true);
+  assert.equal(card.find("Switch")[0].props.disabled, true);
+  await card.click("Try again");
+  assert.equal(card.find("Switch")[0].props.disabled, false);
+  assert.equal(card.find("Switch")[0].props.checked, true);
+  assert.equal(card.find("div").filter((n) => n.props.role === "alert").length, 0);
 });

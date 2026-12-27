@@ -1,0 +1,163 @@
+package follow
+
+import (
+	"context"
+	"slices"
+
+	"github.com/kdlbs/kandev/pluginsdk"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
+
+	"kandev-plugin-latest-models/server/internal/family"
+)
+
+// maxSessions bounds the session cache. Kandev repeats both events, so a
+// dropped entry fills again.
+const maxSessions = 2000
+
+// Report is a session's model list whose profile is known.
+type Report struct {
+	ProfileID string
+	Models    []family.Model
+}
+
+type session struct {
+	profileID string
+	at        string
+	models    []family.Model
+}
+
+// knownList is the last model list of a profile.
+type knownList struct {
+	at string
+	// read marks the profile's own list. A session's list never replaces it,
+	// because a session keeps the account it started with.
+	read   bool
+	models []family.Model
+}
+
+// SessionProfile records which profile a session uses. It returns the session's
+// report if its models were already known.
+func (e *Engine) SessionProfile(ctx context.Context, sessionID, profileID string) (*Report, error) {
+	return e.join(ctx, sessionID, func(s *session) { s.profileID = profileID })
+}
+
+// SessionModels records the models a session reported at a time. It returns the
+// report if the session's profile is known.
+func (e *Engine) SessionModels(ctx context.Context, sessionID, at string, models []family.Model) (*Report, error) {
+	if len(models) == 0 {
+		return nil, nil // a session starts with an empty list before its agent answers
+	}
+	if at == "" {
+		at = e.timestamp()
+	}
+	return e.join(ctx, sessionID, func(s *session) { s.at, s.models = at, models })
+}
+
+// join combines the two events of a session, which arrive in either order.
+func (e *Engine) join(ctx context.Context, sessionID string, update func(*session)) (*Report, error) {
+	e.mu.Lock()
+	if _, known := e.sessions[sessionID]; !known && len(e.sessions) >= maxSessions {
+		clear(e.sessions)
+	}
+	s := e.sessions[sessionID]
+	update(&s)
+	e.sessions[sessionID] = s
+	e.mu.Unlock()
+	if s.profileID == "" || len(s.models) == 0 {
+		return nil, nil
+	}
+	if err := e.saveReport(ctx, s); err != nil {
+		return nil, err // the host delivers the event again
+	}
+	e.mu.Lock()
+	if current := e.sessions[sessionID]; current.at == s.at && slices.Equal(current.models, s.models) {
+		current.models = nil
+		e.sessions[sessionID] = current
+	}
+	e.mu.Unlock()
+	return &Report{ProfileID: s.profileID, Models: s.models}, nil
+}
+
+// saveReport stores a session's list unless the known list is the profile's own.
+func (e *Engine) saveReport(ctx context.Context, s session) error {
+	host, err := e.connected()
+	if err != nil {
+		return err
+	}
+	e.known.Lock()
+	defer e.known.Unlock()
+	known, err := loadKnown(ctx, host, s.profileID)
+	if err != nil || known.read {
+		return err
+	}
+	return saveKnown(ctx, host, s.profileID, knownList{at: s.at, models: s.models})
+}
+
+// readModels asks Kandev which models the profile offers.
+func readModels(ctx context.Context, host pluginsdk.Host, profileID string) (knownList, error) {
+	reader, ok := pluginsdk.AgentProfileModelLists(host)
+	if !ok {
+		return knownList{}, status.Error(codes.Unimplemented, "agent profile model reads are not available")
+	}
+	list, err := reader.Get(ctx, profileID)
+	if err != nil {
+		return knownList{}, err
+	}
+	known := knownList{at: list.CheckedAt, read: true, models: make([]family.Model, len(list.Models))}
+	for i, m := range list.Models {
+		known.models[i] = family.Model{ID: m.ID, Name: m.Name}
+	}
+	return known, nil
+}
+
+func (e *Engine) saveRead(ctx context.Context, host pluginsdk.Host, profileID string, list knownList) error {
+	e.known.Lock()
+	defer e.known.Unlock()
+	return saveKnown(ctx, host, profileID, list)
+}
+
+// releaseRead returns the known list and lets reports replace it again, after a
+// change to a Kandev without the model read.
+func (e *Engine) releaseRead(ctx context.Context, host pluginsdk.Host, profileID string) (knownList, error) {
+	e.known.Lock()
+	defer e.known.Unlock()
+	known, err := loadKnown(ctx, host, profileID)
+	if err != nil || !known.read {
+		return known, err
+	}
+	known.read = false
+	return known, saveKnown(ctx, host, profileID, known)
+}
+
+func loadKnown(ctx context.Context, host pluginsdk.Host, profileID string) (knownList, error) {
+	value, _, err := host.GetState(ctx, stateScope, "", modelsPrefix+profileID)
+	return decodeKnown(value), err
+}
+
+func saveKnown(ctx context.Context, host pluginsdk.Host, profileID string, known knownList) error {
+	models := make([]any, len(known.models))
+	for i, m := range known.models {
+		models[i] = map[string]any{"id": m.ID, "name": m.Name}
+	}
+	return host.SetState(ctx, stateScope, "", modelsPrefix+profileID, map[string]any{
+		"at": known.at, "read": known.read, "models": models,
+	})
+}
+
+func decodeKnown(value map[string]any) knownList {
+	out := knownList{at: text(value, "at")}
+	out.read, _ = value["read"].(bool)
+	list, _ := value["models"].([]any)
+	for _, item := range list {
+		if m, ok := item.(map[string]any); ok {
+			out.models = append(out.models, family.Model{ID: text(m, "id"), Name: text(m, "name")})
+		}
+	}
+	return out
+}
+
+func text(value map[string]any, key string) string {
+	s, _ := value[key].(string)
+	return s
+}

@@ -42,14 +42,10 @@ const maxVersionParts = 3
 // Parse returns the family of a model. ok is false when the model has no
 // recognizable version or is a provider's own moving alias.
 func Parse(m Model) (parsed Parsed, ok bool) {
-	provider, base := splitProvider(m.ID)
-	variant := ""
-	if match := variantSuffix.FindStringSubmatch(base); match != nil {
-		base, variant = match[1], strings.ToLower(match[2])
-	}
+	provider, base, variant := split(m.ID)
 	id := scan(base)
 	name := scan(m.Name)
-	if id.moving || name.moving {
+	if id.moving || name.moving || claudeAlias(provider+base) {
 		return Parsed{}, false
 	}
 	version := id.version
@@ -69,6 +65,23 @@ func Parse(m Model) (parsed Parsed, ok bool) {
 		version:  version,
 		snapshot: id.snapshot,
 	}, true
+}
+
+// Followable reports whether a model ID can have versions: it is set and is not a
+// moving alias. The version itself can be missing, because only a model list has
+// the display name.
+func Followable(id string) bool {
+	provider, base, _ := split(id)
+	return base != "" && !scan(base).moving && !claudeAlias(provider+base)
+}
+
+// claudeAlias reports whether Kandev treats an ID as one of Claude's moving aliases.
+func claudeAlias(id string) bool {
+	switch strings.ToLower(id) {
+	case "sonnet", "opus", "haiku", "fable":
+		return true
+	}
+	return false
 }
 
 // Newer reports whether p has a higher version than other. Snapshots of the
@@ -109,9 +122,14 @@ func trimZeros(version []int) []int {
 	return version
 }
 
-func splitProvider(id string) (provider, base string) {
+// split separates the provider path and a trailing bracket such as [1m].
+func split(id string) (provider, base, variant string) {
 	i := strings.LastIndex(id, "/")
-	return id[:i+1], id[i+1:]
+	provider, base = id[:i+1], id[i+1:]
+	if match := variantSuffix.FindStringSubmatch(base); match != nil {
+		base, variant = match[1], strings.ToLower(match[2])
+	}
+	return provider, base, variant
 }
 
 type scanned struct {

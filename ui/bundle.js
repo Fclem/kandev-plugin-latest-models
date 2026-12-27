@@ -10,9 +10,10 @@ const EN = {
     "While a switch is on, this plugin changes the profile's Start model to the newest version of its model. New sessions use it. Running and resumed sessions keep their model.",
   family: "{{family}}-latest",
   latestSeen: "{{model}}, seen {{time}}",
-  notSeen: "No models seen yet. Start a session with this profile first.",
+  notSeen: "No models seen yet. Turn this on or start a session to find them.",
   noVersion: "This model has no version in its name, so it cannot be followed.",
-  notOffered: "The last session did not offer this model.",
+  findVersion: "This model has no version in its name. Turn this on to look for it.",
+  notOffered: "The last model list has no model of this family.",
   current: "Now: {{model}}",
   noModel: "No Start model",
   checking: "Checking",
@@ -24,10 +25,11 @@ const EN = {
   setFailed: "The switch could not be changed.",
   retry: "Try again",
   failure_refused: "Not changed. {{message}}",
-  failure_unavailable: "Not changed: Kandev could not check this profile's models. The next session tries again.",
-  failure_denied: "Not changed: this plugin is not allowed to change agent profiles.",
+  failure_unavailable: "Not changed: Kandev could not check this profile's models. The next check tries again.",
+  failure_denied: "Not changed: this plugin is not allowed to read or change agent profiles.",
   failure_unsupported: "Not changed: this Kandev version does not let plugins change a profile's model.",
-  failure_failed: "Not changed because of an unexpected error. The next session tries again.",
+  failure_failed: "Not changed because of an unexpected error. The next check tries again.",
+  failure_unconfirmed: "A change was sent to Kandev but is not confirmed. The Start model shown here is the one saved now.",
   confirmTitle: "Follow a profile that requires an exact model?",
   confirmText:
     "{{profile}} has Require exact model on. If an executor does not offer the new version yet, its sessions will not start there.",
@@ -64,7 +66,7 @@ function makeCard(host) {
       }
     } else {
       add("current", undefined, row.model.id ? modelName(row.model) : t("noModel"));
-      add("reason", muted, t("noVersion"));
+      add("reason", muted, t(row.can_follow && !row.on ? "findVersion" : "noVersion"));
     }
     if (row.require_exact) add("exact", muted, t("exact"));
     if (row.change) {
@@ -82,53 +84,95 @@ function makeCard(host) {
   return function LatestModelsCard() {
     const t = useText();
     const [rows, setRows] = React.useState(null);
-    const [error, setError] = React.useState(null);
+    const [loadFailed, setLoadFailed] = React.useState(false);
     const [saving, setSaving] = React.useState(null);
     const [confirming, setConfirming] = React.useState(null);
-    const [attempt, setAttempt] = React.useState(0);
+    // A switch change that returned an error may still have been saved. Until the
+    // rows are loaded again, they can differ from the saved switches.
+    const [failedChange, setFailedChange] = React.useState(null);
+    const [stale, setStale] = React.useState(false);
     const lifetime = React.useRef(null);
+    const latestRequest = React.useRef(0);
 
-    async function call(key, body, failed) {
+    // request returns null after an error, and undefined when a later request or
+    // an unmounted card makes the answer meaningless.
+    async function request(key, body) {
       const signal = lifetime.current.signal;
+      const number = ++latestRequest.current;
       const workspaceId = host.context.getActiveWorkspaceId() || host.context.getWorkspaceIds()[0];
+      let result = null;
       try {
-        const result = await host.api.invokeAction(key, { workspaceId, body }, { signal });
-        if (signal.aborted) return;
-        setRows(result.profiles);
-        setError(null);
+        result = await host.api.invokeAction(key, { workspaceId, body }, { signal });
       } catch {
-        if (!signal.aborted) setError(failed);
+        // The caller decides what an error means for the card.
       }
+      return signal.aborted || number !== latestRequest.current ? undefined : result;
+    }
+
+    function show(profiles) {
+      setRows(profiles);
+      setLoadFailed(false);
+      setStale(false);
+      setFailedChange((change) =>
+        change && profiles.some((row) => row.id === change.id && row.on === change.on) ? null : change,
+      );
+    }
+
+    async function load() {
+      const result = await request("follow.list", {});
+      if (result === null) setLoadFailed(true);
+      else if (result) show(result.profiles);
     }
 
     React.useEffect(() => {
       const controller = new AbortController();
       lifetime.current = controller;
-      void call("follow.list", {}, "loadFailed");
+      void load();
       return () => controller.abort();
-    }, [attempt]);
+    }, []);
 
     // Only a running check changes the rows without the user, so only that is polled.
     const checking = rows !== null && rows.some((row) => row.checking);
     React.useEffect(() => {
       if (!checking || saving) return undefined;
-      const timer = setTimeout(() => void call("follow.list", {}, "loadFailed"), POLL_MS);
+      const timer = setTimeout(() => void load(), POLL_MS);
       return () => clearTimeout(timer);
     }, [rows, checking, saving]);
 
-    async function setSwitch(row, on) {
+    async function setSwitch(row, on, exactConfirmed) {
       setSaving(row.id);
-      await call("follow.set", { profile_id: row.id, on }, "setFailed");
-      if (!lifetime.current.signal.aborted) setSaving(null);
+      setFailedChange(null);
+      const body = { profile_id: row.id, on };
+      if (exactConfirmed) body.exact_confirmed = true;
+      const result = await request("follow.set", body);
+      if (result === undefined) return;
+      setSaving(null);
+      if (result === null) {
+        setFailedChange({ id: row.id, on });
+        setStale(true);
+        await load();
+        return;
+      }
+      show(result.profiles);
+      if (result.refused === "confirm_exact") setConfirming(row);
     }
 
     function onToggle(row, on) {
       if (on && row.require_exact) setConfirming(row);
-      else void setSwitch(row, on);
+      else void setSwitch(row, on, false);
     }
 
+    // While the changed row is still being checked, its switch can still change.
+    function errorKey() {
+      if (loadFailed) return "loadFailed";
+      if (!failedChange || stale) return null;
+      const row = rows.find((candidate) => candidate.id === failedChange.id);
+      return row && row.checking ? null : "setFailed";
+    }
+    const error = errorKey();
+
     function content() {
-      if (rows === null) return error ? null : h(ui.Spinner, { className: "my-4" });
+      if (rows === null) return loadFailed ? null : h(ui.Spinner, { className: "my-4" });
       if (rows.length === 0) return h("p", { className: "text-muted-foreground py-3 text-sm" }, t("empty"));
       return rows.map((row) =>
         h(ui.SettingsRow, {
@@ -141,7 +185,7 @@ function makeCard(host) {
             id: `latest-models-${row.id}`,
             "aria-label": t("switchLabel", { profile: row.name }),
             checked: row.on,
-            disabled: saving !== null || (!row.on && !row.family),
+            disabled: saving !== null || stale || (!row.on && !row.can_follow),
             onCheckedChange: (on) => onToggle(row, on),
           }),
         }),
@@ -156,7 +200,12 @@ function makeCard(host) {
           "div",
           { role: "alert", className: "text-destructive flex items-center gap-3 py-2 text-sm" },
           t(error),
-          h(ui.Button, { type: "button", variant: "outline", size: "sm", onClick: () => setAttempt(attempt + 1) }, t("retry")),
+          loadFailed &&
+            h(
+              ui.Button,
+              { type: "button", variant: "outline", size: "sm", disabled: saving !== null, onClick: () => void load() },
+              t("retry"),
+            ),
         ),
       content(),
       h(
@@ -182,7 +231,7 @@ function makeCard(host) {
                 onClick: () => {
                   const row = confirming;
                   setConfirming(null);
-                  void setSwitch(row, true);
+                  void setSwitch(row, true, true);
                 },
               },
               t("confirm"),

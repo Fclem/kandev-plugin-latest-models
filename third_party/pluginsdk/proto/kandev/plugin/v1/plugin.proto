@@ -274,6 +274,10 @@ service Host {
   rpc ListWorkflowSteps(ListWorkflowStepsRequest) returns (ListWorkflowStepsResponse);
   rpc ListWorkflowTransitionGroups(ListWorkflowTransitionGroupsRequest) returns (ListWorkflowTransitionGroupsResponse);
   rpc ListAgentProfiles(ListAgentProfilesRequest) returns (ListAgentProfilesResponse);
+  // Models that one instance-wide profile offers — capability
+  // api_read:agent_profiles. Can start the profile's agent; the Host limits how
+  // often.
+  rpc ListAgentProfileModels(ListAgentProfileModelsRequest) returns (ListAgentProfileModelsResponse);
   // Conditional write — capability api_write:agent_profiles. Replaces one model
   // field of an instance-wide profile only while it holds expected_model and
   // the profile itself offers the new model.
@@ -2137,6 +2141,19 @@ message ListAgentProfilesResponse {
   repeated AgentProfile profiles = 1;
   PageInfo page_info = 2;
 }
+message ListAgentProfileModelsRequest {
+  string profile_id = 1;
+}
+message AgentProfileModel {
+  string id = 1;
+  string name = 2;
+}
+message ListAgentProfileModelsResponse {
+  // Never empty.
+  repeated AgentProfileModel models = 1;
+  // RFC 3339 UTC time of the discovery that found the models.
+  string checked_at = 2;
+}
 message ReplaceAgentProfileModelRequest {
   string profile_id = 1;
   // "start" or "fallback".
@@ -2415,6 +2432,7 @@ message Session {
   optional string ended_at = 9;
   string agent_profile_name = 10; // profile name from the snapshot at run time
   string updated_at = 11;          // canonical session change timestamp
+  string agent_registry_id = 12;   // agent_name captured at launch, not the profile UUID
 }
 message SessionFilter {
   repeated string task_ids = 1;
@@ -2681,6 +2699,7 @@ message UsageCollectionTargetV1 {
   string source_scope_status = 11; // eligible | mixed | unknown; only eligible permits aggregate collection
   bytes ownership_source_handle = 12; // Host-issued opaque HMAC; may be present when source IDs are redacted
   UsageOwnershipPriorSourceV1 prior_ownership_source = 13; // Prior committed source metadata; contains no external identifier
+  string agent_registry_id = 14; // launch-time agent identity for eligible sources
 }
 
 message ListUsageCollectionTargetsV1Request {

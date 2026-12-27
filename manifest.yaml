@@ -7,8 +7,8 @@ author: "Fclem"
 repo_url: "https://github.com/Fclem/kandev-plugin-latest-models"
 categories: ["automation"]
 
-# The first release with the agent profile model write. 0.111.0 does not have it and
-# no later release exists yet: set the real version before publishing.
+# The first release with the agent profile model write and read. 0.111.0 has neither
+# and no later release exists yet: set the real version before publishing.
 min_kandev_version: "0.112.0"
 
 runtime:
@@ -23,6 +23,7 @@ runtime:
 capabilities:
   # The two events tell which models a profile's sessions offer.
   events: ["task_session.state_changed", "session_models.updated.*"]
+  # Lists profiles, and reads the models that switched-on profiles offer.
   api_read: ["agent_profiles"]
   # Replaces the Start model of switched-on profiles. Nothing else is written.
   api_write: ["agent_profiles"]

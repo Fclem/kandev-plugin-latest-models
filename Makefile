@@ -16,7 +16,7 @@ PKG_OUT := $(notdir $(BIN))-$(VERSION).tar.gz
 KANDEV_TOOLING ?= $(CURDIR)/.build/kandev-tooling/apps/backend
 
 # Release gate, part of `make package`. It fails while go.mod replaces the SDK
-# with third_party/, because no published SDK has the profile model write yet.
+# with third_party/, because no published SDK has both profile model calls yet.
 sdk-check:
 	go run github.com/kdlbs/kandev/pluginsdk/cmd/kandev-sdk-check@v0.10.0 --manifest manifest.yaml --frontend-sdk node_modules/@kdlbs/plugin-sdk
 
