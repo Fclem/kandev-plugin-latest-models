@@ -24,7 +24,7 @@ sdk-check:
 ## itself always installs from `make package`/`package-host` output, not this.
 build:
 	mkdir -p bin
-	go build -o $(BIN) ./server/...
+	go build -o $(BIN) ./server
 
 test: test-backend test-ui test-package-verifier test-release-version
 
