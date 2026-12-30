@@ -213,8 +213,8 @@ Turning the switch off stops the profile's checks before it changes any state:
 If the profile is missing in step 2, a check without a report still reads its models.
 Only `NotFound` from that read removes stored data. In every other case the check fails
 and keeps the switch, because the profile list comes in pages and a profile can move
-between them. On a Kandev without the read, the
-records of a deleted profile stay. They are never shown and cause no agent start.
+between them. It does not store the models it read, because the last known name depends
+on the Start model. On a Kandev without the read, the records of a deleted profile stay. They are never shown and cause no agent start.
 
 Repeating a check is safe: after a success, step 5 finds nothing higher.
 

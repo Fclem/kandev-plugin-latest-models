@@ -269,6 +269,10 @@ func TestAWithdrawnModelKeepsItsVersion(t *testing.T) {
 	for range 2 {
 		e.checkAll(t.Context())
 	}
+	all := host.profiles
+	host.profiles = all[:1] // the pages miss the profile, but the read by ID works
+	require.Error(t, check(t, e, Cause{}))
+	host.profiles = all
 	reads := host.readCount()
 	require.NoError(t, check(t, e, Cause{Reported: []family.Model{september}}))
 	require.Equal(t, reads, host.readCount(), "a report of the same version starts no read")

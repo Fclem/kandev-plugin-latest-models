@@ -353,6 +353,9 @@ func (e *Engine) attempt(ctx context.Context, host pluginsdk.Host, profileID str
 	}
 	switch status.Code(err) {
 	case codes.OK:
+		if missing != nil {
+			return checked, false, missing // saving needs to know the Start model
+		}
 		list, err = e.saveRead(ctx, host, profileID, profile.Model, list)
 	case codes.Unimplemented:
 		list, err = e.reported(ctx, host, profileID)
