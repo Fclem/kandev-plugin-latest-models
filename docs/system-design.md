@@ -75,9 +75,20 @@ and OpenCode lists.
 6. Without a dot, following tokens of one or two digits extend it, up to three parts:
    `opus-5-6` is 5.6.
 7. All other tokens belong to the family. Size, tier, `preview`, `free` and effort
-   words therefore separate families.
-8. When the ID has no version, take only the version from the display name.
-9. A name with `latest`, `default` or `auto`, or without a version, has no family.
+   words therefore separate families. A tier that only the display name has counts too:
+   `kimi-k3.1` named "Kimi K3.1 Pro Highspeed" is not a newer `kimi-k3`. The tiers are
+   `flash`, `lite`, `max`, `mini`, `nano`, `plus`, `pro`, `ultra` and `fast`, which
+   `turbo` and `highspeed` also mean. Other extra words in a name do not count. Providers
+   write them inconsistently, and drop `preview` when they release the model.
+8. When the ID has no version, take only the version from the display name. When the
+   name continues the ID's version, take the name's: `deepseek-v4-flash` named
+   "DeepSeek V4.1 Flash" is 4.1. In all other cases the ID counts. A name that only
+   repeats the ID, or the end of it, is no name.
+9. A version that is a single two-digit number in the ID, as in `gpt-56-luna`, counts
+   only if the display name explains it: "GPT-5.6" is 5.6 and "GPT-10" is 10. Without
+   such a name, or when the name only repeats the ID, the model has no version.
+10. Grok 4.20 is 4.2. xAI released it between 4.1 and 4.3.
+11. A name with `latest`, `default` or `auto`, or without a version, has no family.
 
 Compare versions number by number, with missing parts as zero: 5.10 is above 5.9.
 For equal versions, an undated model wins, then the newest snapshot. The plugin moves

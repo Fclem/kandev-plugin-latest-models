@@ -36,25 +36,32 @@ var (
 	shortNumber   = regexp.MustCompile(`^\d{1,2}$`)
 )
 
+// tiers has the words that make another product of the same version. The speed words
+// mean the same. "Preview" is not here: names lose it when the model is released.
+var tiers = map[string]string{
+	"fast": "fast", "highspeed": "fast", "turbo": "fast",
+	"flash": "flash", "lite": "lite", "max": "max", "mini": "mini", "nano": "nano",
+	"plus": "plus", "pro": "pro", "ultra": "ultra",
+}
+
 // maxVersionParts bounds how many separate tokens form a version such as 5-6.
 const maxVersionParts = 3
 
 // Parse returns the family of a model. ok is false when the model has no
 // recognizable version or is a provider's own moving alias.
 func Parse(m Model) (parsed Parsed, ok bool) {
-	provider, base := splitProvider(m.ID)
-	variant := ""
-	if match := variantSuffix.FindStringSubmatch(base); match != nil {
-		base, variant = match[1], strings.ToLower(match[2])
-	}
+	provider, base, variant := split(m.ID)
 	id := scan(base)
-	name := scan(m.Name)
+	var name scanned
+	if named(m) {
+		name = scan(m.Name)
+	}
 	if id.moving || name.moving {
 		return Parsed{}, false
 	}
-	version := id.version
-	if version == nil {
-		version = name.version
+	version := combine(id.version, name.version)
+	if strings.Contains(strings.ToLower(base), "grok") && slices.Equal(version, []int{4, 20}) {
+		version = []int{4, 2} // xAI released Grok 4.20 between 4.1 and 4.3
 	}
 	if version == nil || len(id.rest) == 0 {
 		return Parsed{}, false
@@ -64,11 +71,57 @@ func Parse(m Model) (parsed Parsed, ok bool) {
 		label = id.rest
 	}
 	return Parsed{
-		Key:      provider + strings.ToLower(strings.Join(id.rest, " ")) + variant,
+		Key:      provider + strings.ToLower(strings.Join(id.rest, " ")) + variant + extraTiers(id.rest, name.rest),
 		Label:    strings.Join(label, " "),
 		version:  version,
 		snapshot: id.snapshot,
 	}, true
+}
+
+// named reports whether a model has a name of its own. Some lists repeat the ID, or the
+// end of it, as the name.
+func named(m Model) bool {
+	_, base, _ := split(m.ID)
+	id, name := strings.ToLower(m.ID), strings.ToLower(m.Name)
+	return name != "" && name != strings.ToLower(base) && !strings.HasSuffix("/"+id, "/"+name)
+}
+
+// extraTiers returns the tiers that a name has and its ID leaves out.
+func extraTiers(id, name []string) string {
+	in := func(words []string) (out []string) {
+		for _, word := range words {
+			if tier := tiers[strings.ToLower(strings.Trim(word, "()[],"))]; tier != "" {
+				out = append(out, tier)
+			}
+		}
+		return out
+	}
+	known := in(id)
+	extra := slices.DeleteFunc(in(name), func(tier string) bool { return slices.Contains(known, tier) })
+	if len(extra) == 0 {
+		return ""
+	}
+	slices.Sort(extra)
+	return " +" + strings.Join(slices.Compact(extra), "+")
+}
+
+// combine returns the version that an ID and a display name give together, or nil
+// when they leave it open. The ID counts, except where the name is more exact: an ID
+// can shorten 4.1 to 4, or write 5.6 as 56. A lone two-digit number is therefore a
+// version only if the name explains it.
+func combine(id, name []int) []int {
+	switch {
+	case id == nil:
+		return name
+	case len(id) == 1 && id[0] >= 10:
+		if slices.Equal(name, id) || slices.Equal(name, []int{id[0] / 10, id[0] % 10}) {
+			return name
+		}
+		return nil
+	case len(name) > len(id) && slices.Equal(name[:len(id)], id):
+		return name
+	}
+	return id
 }
 
 // Newer reports whether p has a higher version than other. Snapshots of the
@@ -109,9 +162,14 @@ func trimZeros(version []int) []int {
 	return version
 }
 
-func splitProvider(id string) (provider, base string) {
+// split separates the provider path and a trailing bracket such as [1m].
+func split(id string) (provider, base, variant string) {
 	i := strings.LastIndex(id, "/")
-	return id[:i+1], id[i+1:]
+	provider, base = id[:i+1], id[i+1:]
+	if match := variantSuffix.FindStringSubmatch(base); match != nil {
+		base, variant = match[1], strings.ToLower(match[2])
+	}
+	return provider, base, variant
 }
 
 type scanned struct {

@@ -88,3 +88,81 @@ func TestNewerIgnoresSnapshotsAndTrailingZeros(t *testing.T) {
 	require.False(t, parse("opus-5").Newer(parse("opus-5.0")))
 	require.True(t, parse("opus-5.0.1").Newer(parse("opus-5")))
 }
+
+// The models and names are from provider catalogs.
+func TestNewestIsNotAnOlderRelease(t *testing.T) {
+	for name, tc := range map[string]struct {
+		older, newer Model
+	}{
+		"compact ID": {
+			Model{ID: "venice/openai-gpt-56-luna", Name: "GPT-5.6 Luna"},
+			Model{ID: "venice/openai-gpt-6-luna", Name: "GPT-6 Luna"},
+		},
+		"both IDs compact": {
+			Model{ID: "venice/openai-gpt-61-sol", Name: "GPT-6.1 Sol"},
+			Model{ID: "venice/openai-gpt-62-sol", Name: "GPT-6.2 Sol"},
+		},
+		"real two-digit version": {
+			Model{ID: "p/gpt-9-sol", Name: "GPT-9 Sol"},
+			Model{ID: "p/gpt-10-sol", Name: "GPT-10 Sol"},
+		},
+		"Grok 4.20 is 4.2": {
+			Model{ID: "openrouter/x-ai/grok-4.20", Name: "xAI: Grok 4.20"},
+			Model{ID: "openrouter/x-ai/grok-4.3", Name: "xAI: Grok 4.3"},
+		},
+		"Grok 4-20 without names": {Model{ID: "grok-4-20"}, Model{ID: "grok-4-7"}},
+		"Grok 4.20 follows 4.1":   {Model{ID: "x-ai/grok-4.1"}, Model{ID: "x-ai/grok-4.20"}},
+		"two-digit minor":         {Model{ID: "p/glm-5.9"}, Model{ID: "p/glm-5.20"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			older, ok := Parse(tc.older)
+			require.True(t, ok)
+			best, newer, ok := Newest([]Model{tc.newer, tc.older}, older.Key)
+			require.True(t, ok)
+			require.Equal(t, tc.newer, best)
+			require.True(t, newer.Newer(older))
+			require.False(t, older.Newer(newer))
+		})
+	}
+}
+
+// The models and names are from provider catalogs.
+func TestATierThatOnlyTheNameHasSeparatesFamilies(t *testing.T) {
+	for _, tc := range []struct {
+		current, offered Model
+		same             bool
+	}{
+		{Model{"b/us.moonshotai.kimi-k3", "Kimi K3 (US)"}, Model{"b/us.moonshotai.kimi-k3.1", "Kimi K3.1 Pro Highspeed (US)"}, false},
+		{Model{"b/us.moonshotai.kimi-k3", ""}, Model{"b/us.moonshotai.kimi-k3.1", "Kimi K3.1 Pro Highspeed (US)"}, false},
+		{Model{"morph/morph-kimik3", "Kimi K3"}, Model{"morph/morph-kimik31", "Kimi K3.1 Pro"}, false},
+		{Model{"p/kimi-k3", "Kimi K3 (Pro)"}, Model{"p/kimi-k3.1", "Kimi K3.1 [pro]"}, true},
+		{Model{"s/glm-5.2-fast", "GLM-5.2 Turbo (SCX.ai)"}, Model{"s/glm-5.3-fast", "GLM 5.3 Fast (SCX.ai)"}, true},
+		{Model{"d/gemini-3-flash", "Gemini 3 Flash Preview"}, Model{"d/gemini-3-8-flash", "Gemini 3.8 Flash"}, true},
+		{Model{"o/hy4-flash", "Tencent: Hy4 flash"}, Model{"o/hy4.1-flash", "Tencent: Hy4.1 flash (new)"}, true},
+		{Model{"x-pro/glm-5", "x-pro/glm-5"}, Model{"x-pro/glm-6", "GLM 6"}, true},
+	} {
+		current, ok := Parse(tc.current)
+		require.True(t, ok, tc)
+		_, latest, ok := Newest([]Model{tc.offered}, current.Key)
+		require.Equal(t, tc.same, ok, tc)
+		if ok {
+			require.True(t, latest.Newer(current), tc)
+		}
+	}
+}
+
+func TestNameRefinesTheVersionInTheID(t *testing.T) {
+	refined, ok := Parse(Model{ID: "p/deepseek-v4-flash", Name: "DeepSeek V4.1 Flash 1214"})
+	require.True(t, ok)
+	exact, ok := Parse(Model{ID: "p/deepseek-v4.1-flash", Name: "DeepSeek V4.1 Flash"})
+	require.True(t, ok)
+	require.False(t, exact.Newer(refined))
+	require.False(t, refined.Newer(exact))
+}
+
+func TestParseRefusesAnUnexplainedTwoDigitVersion(t *testing.T) {
+	for _, name := range []string{"", "gpt-56-luna", "p/gpt-56-luna", "Luna", "GPT-7 Luna"} {
+		_, ok := Parse(Model{ID: "p/gpt-56-luna", Name: name})
+		require.False(t, ok, name)
+	}
+}

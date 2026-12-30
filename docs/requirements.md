@@ -77,6 +77,11 @@ chose this scope on 2026-12-23 in place of the original alias request.
 
 - A new version is noticed when a session of that profile reports it. That session
   still uses the old version, and the next new session uses the new one.
+- The plugin knows only the version numbers, not the release dates. If a provider
+  numbers its releases out of order, the plugin can pick an older one. Grok 4.20 is the
+  one known case, and the plugin handles it.
+- If the last report no longer contains the Start model, the plugin knows only its ID.
+  A tier that only the model's name showed, such as Pro, is then unknown.
 - Running and resumed sessions keep their model.
 - Workflow rules that name a model do not follow. A workflow step can select a
   followed profile instead.
