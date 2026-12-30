@@ -84,7 +84,7 @@ test("a switch saves and shows the change", async () => {
   assert.deepEqual(card.calls[1], ["follow.set", { profile_id: "p", on: true }]);
   assert.equal(card.find("Switch")[0].props.checked, true);
   assert.match(card.text(), /Changed from a\/opus-5-5 to a\/opus-5-6/);
-  assert.doesNotMatch(card.text(), /Now:/);
+  assert.match(card.text(), /Now: a\/opus-5-6/, "also when it is the newest version");
 });
 
 test("an exact model needs confirmation only to turn on", async () => {

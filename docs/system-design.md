@@ -253,7 +253,7 @@ On a phone the same rows are stacked, with the switch beside the profile name.
   and its ID is not a moving alias by rule 9. The known list does not matter, because it
   can come from other settings. A model can have its version only in the display name,
   which Kandev's profile does not contain.
-- The row names the Start model by its saved ID, whether or not it has a version. A
+- Every row shows the Start model by its saved ID, also when it is the newest version. A
   display name comes from the known list, which can be older than the profile's settings.
 - If neither the ID nor the known name gives a version, the row says so. While its switch
   is off, it adds that turning it on looks for the version. While it is on, it says that

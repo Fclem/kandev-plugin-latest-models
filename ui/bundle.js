@@ -59,9 +59,7 @@ function makeCard(host) {
       } else {
         add("latest", muted, t(row.seen_at ? "notOffered" : "notSeen"));
       }
-      if (!row.latest || row.latest.id !== row.model.id) {
-        add("current", muted, t("current", { model: row.model.id }));
-      }
+      add("current", muted, t("current", { model: row.model.id }));
     } else {
       add("current", undefined, row.model.id || t("noModel"));
       add("reason", muted, t(row.can_follow && !row.on ? "findVersion" : "noVersion"));
