@@ -116,13 +116,16 @@ test("the plugin asks for the confirmation that an outdated card did not", async
 
 test("the plugin decides which switches can be turned on", async () => {
   const none = { ...profile, family: undefined, latest: undefined, model: { id: "a/flash", name: "" } };
-  const alias = { ...none, model: { id: "default", name: "" }, can_follow: false };
+  const alias = { ...none, model: { id: "sonnet", name: "Sonnet 5.6" }, can_follow: false };
   const card = await mount(() => ({
     profiles: [none, { ...none, id: "q", on: true }, alias, { ...alias, id: "r", on: true }],
   }));
   assert.deepEqual(card.find("Switch").map((s) => s.props.disabled), [false, false, true, false]);
   assert.equal(card.text().match(/Turn this on to look for it/g)?.length, 1, "only for the one that can be turned on");
   assert.equal(card.text().match(/cannot be followed/g).length, 3);
+  const moving = await mount(() => ({ profiles: [alias] }));
+  assert.match(moving.text(), /"sonnet"/);
+  assert.doesNotMatch(moving.text(), /Sonnet 5\.6/, "the name can come from an old list");
 });
 
 test("a start model that became an alias is refused and shown", async () => {

@@ -37,10 +37,6 @@ const EN = {
   confirm: "Turn on",
 };
 
-function modelName(model) {
-  return model.name || model.id;
-}
-
 function makeCard(host) {
   const { React, jsx: h, ui, utils } = host;
 
@@ -49,6 +45,8 @@ function makeCard(host) {
     return (key, values) => t(key, values && { values });
   }
 
+  // The Start model is shown by its saved ID. A name comes from the last model list,
+  // which can be older than the profile's settings.
   function Description({ row, t }) {
     const muted = "text-muted-foreground text-xs";
     const lines = [];
@@ -57,16 +55,15 @@ function makeCard(host) {
       add("family", undefined, t("family", { family: row.family }));
       if (row.latest) {
         const time = utils.formatRelativeTime(row.seen_at);
-        add("latest", muted, t("latestSeen", { model: modelName(row.latest), time }));
+        add("latest", muted, t("latestSeen", { model: row.latest.name || row.latest.id, time }));
       } else {
         add("latest", muted, t(row.seen_at ? "notOffered" : "notSeen"));
       }
       if (!row.latest || row.latest.id !== row.model.id) {
-        // The saved ID: a name comes from the list, which can be older than the model.
         add("current", muted, t("current", { model: row.model.id }));
       }
     } else {
-      add("current", undefined, row.model.id ? modelName(row.model) : t("noModel"));
+      add("current", undefined, row.model.id || t("noModel"));
       add("reason", muted, t(row.can_follow && !row.on ? "findVersion" : "noVersion"));
     }
     if (row.require_exact) add("exact", muted, t("exact"));
