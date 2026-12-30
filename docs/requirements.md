@@ -116,6 +116,9 @@ chose this scope on 2026-12-23 in place of the original alias request.
   read. If the user changes the profile's account but not its model between that read and
   the change, and the new account uses the same ID for another version, the profile can
   move to an older one.
+- The plugin knows only the version numbers, not the release dates. If a provider
+  numbers its releases out of order, the plugin can pick an older one. Grok 4.20 is the
+  one known case, and the plugin handles it.
 - Running and resumed sessions keep their model.
 - Workflow rules that name a model do not follow. A workflow step can select a
   followed profile instead.

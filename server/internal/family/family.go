@@ -48,9 +48,12 @@ func Parse(m Model) (parsed Parsed, ok bool) {
 	if id.moving || name.moving || claudeAlias(provider+base) {
 		return Parsed{}, false
 	}
-	version := id.version
-	if version == nil {
-		version = name.version
+	if strings.EqualFold(m.Name, m.ID) || strings.EqualFold(m.Name, base) {
+		name.version = nil // the ID again, not a second source
+	}
+	version := combine(id.version, name.version)
+	if strings.Contains(strings.ToLower(base), "grok") && slices.Equal(version, []int{4, 20}) {
+		version = []int{4, 2} // xAI released Grok 4.20 between 4.1 and 4.3
 	}
 	if version == nil || len(id.rest) == 0 {
 		return Parsed{}, false
@@ -65,6 +68,25 @@ func Parse(m Model) (parsed Parsed, ok bool) {
 		version:  version,
 		snapshot: id.snapshot,
 	}, true
+}
+
+// combine returns the version that an ID and a display name give together, or nil
+// when they leave it open. The ID counts, except where the name is more exact: an ID
+// can shorten 4.1 to 4, or write 5.6 as 56. A lone two-digit number is therefore a
+// version only if the name explains it.
+func combine(id, name []int) []int {
+	switch {
+	case id == nil:
+		return name
+	case len(id) == 1 && id[0] >= 10:
+		if slices.Equal(name, id) || slices.Equal(name, []int{id[0] / 10, id[0] % 10}) {
+			return name
+		}
+		return nil
+	case len(name) > len(id) && slices.Equal(name[:len(id)], id):
+		return name
+	}
+	return id
 }
 
 // Followable reports whether a model ID can have versions: it is set and is not a
