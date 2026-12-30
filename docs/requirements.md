@@ -118,6 +118,10 @@ chose this scope on 2026-12-23 in place of the original alias request.
   read. If the user changes the profile's account but not its model between that read and
   the change, and the new account uses the same ID for another version, the profile can
   move to an older one.
+- If the plugin never saw a model's display name, only the ID counts. An ID that leaves
+  out a part of the version or the tier can then lead to a wrong move. The known cases
+  are DeepSeek V4 Flash at one provider and Kimi K3 on Amazon Bedrock. Refusing every ID
+  that could be incomplete would stop about one in five moves.
 - The plugin knows only the version numbers, not the release dates. If a provider
   numbers its releases out of order, the plugin can pick an older one. Grok 4.20 is the
   one known case, and the plugin handles it.

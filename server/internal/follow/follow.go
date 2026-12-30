@@ -340,7 +340,8 @@ func (e *Engine) attempt(ctx context.Context, host pluginsdk.Host, profileID str
 	}
 	if cause.Reported != nil {
 		known, err := loadKnown(ctx, host, profileID)
-		if err != nil || !reportsNewer(cause.Reported, known.describe(profile.Model)) {
+		reported := knownList{models: cause.Reported}.with(known).models
+		if err != nil || !reportsNewer(reported, known.describe(profile.Model)) {
 			return skipped, false, err
 		}
 	}

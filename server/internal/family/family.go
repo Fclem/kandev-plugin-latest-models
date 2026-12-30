@@ -36,6 +36,14 @@ var (
 	shortNumber   = regexp.MustCompile(`^\d{1,2}$`)
 )
 
+// tiers has the words that make another product of the same version. The speed words
+// mean the same. "Preview" is not here: names lose it when the model is released.
+var tiers = map[string]string{
+	"fast": "fast", "highspeed": "fast", "turbo": "fast",
+	"flash": "flash", "lite": "lite", "max": "max", "mini": "mini", "nano": "nano",
+	"plus": "plus", "pro": "pro", "ultra": "ultra",
+}
+
 // maxVersionParts bounds how many separate tokens form a version such as 5-6.
 const maxVersionParts = 3
 
@@ -44,12 +52,12 @@ const maxVersionParts = 3
 func Parse(m Model) (parsed Parsed, ok bool) {
 	provider, base, variant := split(m.ID)
 	id := scan(base)
-	name := scan(m.Name)
+	var name scanned
+	if Named(m) {
+		name = scan(m.Name)
+	}
 	if id.moving || name.moving || claudeAlias(provider+base) {
 		return Parsed{}, false
-	}
-	if strings.EqualFold(m.Name, m.ID) || strings.EqualFold(m.Name, base) {
-		name.version = nil // the ID again, not a second source
 	}
 	version := combine(id.version, name.version)
 	if strings.Contains(strings.ToLower(base), "grok") && slices.Equal(version, []int{4, 20}) {
@@ -63,18 +71,46 @@ func Parse(m Model) (parsed Parsed, ok bool) {
 		label = id.rest
 	}
 	return Parsed{
-		Key:      provider + strings.ToLower(strings.Join(id.rest, " ")) + variant,
+		Key:      provider + strings.ToLower(strings.Join(id.rest, " ")) + variant + extraTiers(id.rest, name.rest),
 		Label:    strings.Join(label, " "),
 		version:  version,
 		snapshot: id.snapshot,
 	}, true
 }
 
-// NameMatters reports whether the version of a model cannot be told from its ID alone.
+// Named reports whether a model has a name of its own. Some lists repeat the ID, or the
+// end of it, as the name.
+func Named(m Model) bool {
+	_, base, _ := split(m.ID)
+	id, name := strings.ToLower(m.ID), strings.ToLower(m.Name)
+	return name != "" && name != strings.ToLower(base) && !strings.HasSuffix("/"+id, "/"+name)
+}
+
+// extraTiers returns the tiers that a name has and its ID leaves out.
+func extraTiers(id, name []string) string {
+	in := func(words []string) (out []string) {
+		for _, word := range words {
+			if tier := tiers[strings.ToLower(strings.Trim(word, "()[],"))]; tier != "" {
+				out = append(out, tier)
+			}
+		}
+		return out
+	}
+	known := in(id)
+	extra := slices.DeleteFunc(in(name), func(tier string) bool { return slices.Contains(known, tier) })
+	if len(extra) == 0 {
+		return ""
+	}
+	slices.Sort(extra)
+	return " +" + strings.Join(slices.Compact(extra), "+")
+}
+
+// NameMatters reports whether the family or version of a model cannot be told from its
+// ID alone.
 func NameMatters(m Model) bool {
 	named, ok := Parse(m)
 	bare, bareOK := Parse(Model{ID: m.ID})
-	return ok != bareOK || named.Newer(bare) || bare.Newer(named)
+	return ok != bareOK || named.Key != bare.Key || named.Newer(bare) || bare.Newer(named)
 }
 
 // combine returns the version that an ID and a display name give together, or nil

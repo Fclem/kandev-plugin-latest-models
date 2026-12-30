@@ -359,6 +359,61 @@ func TestAReportNamesAModelThatNoReadHad(t *testing.T) {
 	require.Len(t, host.writes, 1)
 }
 
+// OpenCode's own list, which Kandev falls back to, has the ID as the name.
+func TestAListWithoutNamesKeepsTheKnownNames(t *testing.T) {
+	december := family.Model{ID: "p/deepseek-v4-flash", Name: "DeepSeek V4.1 Flash 1214"}
+	september := family.Model{ID: "p/deepseek-v4.1-flash", Name: "DeepSeek V4.1 Flash"}
+	next := family.Model{ID: "p/deepseek-v4.2-flash", Name: "p/deepseek-v4.2-flash"}
+	idOnly := func(m family.Model) family.Model { return family.Model{ID: m.ID, Name: m.ID} }
+	for name, learn := range map[string]func(*testing.T, *Engine, *fakeHost){
+		"from a read": func(t *testing.T, e *Engine, host *fakeHost) {
+			host.offer(december, september)
+			turnOn(t, e, "p")
+		},
+		"from a report before the first read": func(t *testing.T, e *Engine, _ *fakeHost) {
+			reportModels(t, e, "p", december, september)
+		},
+		"from a report after a read without names": func(t *testing.T, e *Engine, host *fakeHost) {
+			host.setModel("p", opus55.ID)
+			host.offer(idOnly(december), idOnly(september))
+			turnOn(t, e, "p")
+			host.setModel("p", december.ID)
+			reportModels(t, e, "p", december, september)
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			e, host := setup(t, december.ID)
+			learn(t, e, host)
+			host.offer(idOnly(december), idOnly(september))
+			turnOn(t, e, "p")
+			for range 2 {
+				New(e.host, e.now).checkAll(t.Context())
+			}
+			require.Empty(t, host.writes)
+			require.Equal(t, december, row(t, e, "p").Model)
+
+			reads := host.readCount()
+			require.NoError(t, check(t, e, Cause{Reported: []family.Model{idOnly(december), idOnly(september)}}))
+			require.Equal(t, reads, host.readCount(), "a report without names shows no higher version")
+
+			host.offer(idOnly(december), next)
+			e.checkAll(t.Context())
+			require.Equal(t, next.ID, row(t, e, "p").Model.ID)
+		})
+	}
+}
+
+func TestAWithdrawnModelKeepsItsTier(t *testing.T) {
+	highspeed := family.Model{ID: "p/kimi-k3.1", Name: "Kimi K3.1 Pro Highspeed (US)"}
+	plain := family.Model{ID: "p/kimi-k3.2", Name: "Kimi K3.2 (US)"}
+	e, host := setup(t, highspeed.ID)
+	host.offer(highspeed)
+	turnOn(t, e, "p")
+	host.offer(plain)
+	e.checkAll(t.Context())
+	require.Empty(t, host.writes)
+}
+
 func TestWaitingReportsShareOneCheck(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		e, host := liveSetup(t)

@@ -34,18 +34,31 @@ type knownList struct {
 	// because a session keeps the account it started with.
 	read   bool
 	models []family.Model
-	// gone has the models that only other lists had, if the version needs their name.
+	// gone has the models that only other lists had, if the family or version needs their name.
 	gone []family.Model
 }
 
-// with returns the list with what another list knows about missing models. It covers
-// every model, because the user can select any of them at any time.
+// with returns the list with what another list knows about missing names and models. It
+// covers every model, because the user can select any of them at any time.
 func (k knownList) with(other knownList) knownList {
+	others := slices.Concat(other.models, other.gone)
+	names := make(map[string]string, len(others))
+	for _, m := range others {
+		if names[m.ID] == "" && family.Named(m) {
+			names[m.ID] = m.Name
+		}
+	}
+	k.models = slices.Clone(k.models)
+	for i, m := range k.models {
+		if name := names[m.ID]; name != "" && !family.Named(m) {
+			k.models[i].Name = name
+		}
+	}
 	seen := make(map[string]bool, len(k.models)+len(k.gone))
 	for _, m := range slices.Concat(k.models, k.gone) {
 		seen[m.ID] = true
 	}
-	for _, m := range slices.Concat(other.models, other.gone) {
+	for _, m := range others {
 		if !seen[m.ID] && family.NameMatters(m) {
 			seen[m.ID] = true
 			k.gone = append(k.gone, m)
@@ -110,7 +123,7 @@ func (e *Engine) join(ctx context.Context, sessionID string, update func(*sessio
 }
 
 // saveReport stores a session's list. If the known list is the profile's own, the
-// session only adds the names of models that are missing there.
+// session only adds the names that are missing there.
 func (e *Engine) saveReport(ctx context.Context, s session) error {
 	host, err := e.connected()
 	if err != nil {
@@ -125,7 +138,7 @@ func (e *Engine) saveReport(ctx context.Context, s session) error {
 	list := knownList{at: s.at, models: s.models}
 	if known.read {
 		list = known.with(list)
-		if len(list.gone) == len(known.gone) {
+		if len(list.gone) == len(known.gone) && slices.Equal(list.models, known.models) {
 			return nil
 		}
 	} else {
