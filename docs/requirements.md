@@ -111,6 +111,9 @@ chose this scope on 2026-12-23 in place of the original alias request.
   profile can move to an older one. Version 0.1.0 does the same.
 - A Start model whose ID has no version is followed only if a model list had its display
   name with a version. If the agent drops that model later, the known names count.
+- The name in the current list counts, also if an earlier list had another name for the
+  same ID. If a provider shortens a name and drops the version or the tier from it, the
+  plugin can make a wrong move.
 - When a list has no display names, a model whose ID has no version is not moved until a
   list with names arrives.
 - When a version is only in a display name, the plugin compares the names it has just

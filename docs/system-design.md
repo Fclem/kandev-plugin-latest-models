@@ -173,9 +173,10 @@ that is no longer offered. A dropped name can be the only sign of a version or a
 
 A kept name can be from an account that the profile no longer uses. It can therefore
 prevent a change but never cause one. Only the models of the current list are candidates.
-A candidate must be a higher version of the same family by the name in that list, or by
-the ID if it has no name there, and also by every kept name. The same holds for the Start
-model. If the list lacks the Start model, all its kept names count, or its ID if it has
+A candidate must be a higher version of the same family by the name in that list. If it
+has no name there, its ID and every kept name must agree. The same holds for the Start
+model. A name in the current list always wins over kept names, because providers use IDs
+such as `deepseek-flash` for one version after another. If the list lacks the Start model, all its kept names count, or its ID if it has
 none. Kept names without a version, such as "Opus 5.5 (latest)", count only if there is
 no other. If the Start model's ID has no version, the candidate must have a name in the
 current list.

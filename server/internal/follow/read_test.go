@@ -484,6 +484,19 @@ func TestAWithdrawnModelIsReadByEveryNameItHad(t *testing.T) {
 	}
 }
 
+func TestTheNameInTheCurrentListWins(t *testing.T) {
+	flash := func(name string) family.Model { return family.Model{ID: "a/flash", Name: name} }
+	flash4 := family.Model{ID: "a/flash-4", Name: "Flash 4"}
+	e, host := setup(t, flash4.ID)
+	host.offer(flash4, flash("Flash 3"))
+	turnOn(t, e, "p")
+	require.Empty(t, host.writes)
+	// The provider uses the ID for a newer version.
+	host.offer(flash4, flash("Flash 5"))
+	e.checkAll(t.Context())
+	require.Equal(t, flash("Flash 5"), row(t, e, "p").Model)
+}
+
 func TestAWithdrawnModelKeepsItsTier(t *testing.T) {
 	highspeed := family.Model{ID: "p/kimi-k3.1", Name: "Kimi K3.1 Pro Highspeed (US)"}
 	plain := family.Model{ID: "p/kimi-k3.2", Name: "Kimi K3.2 (US)"}
