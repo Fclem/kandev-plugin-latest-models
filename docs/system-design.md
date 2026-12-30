@@ -64,7 +64,7 @@ once.
 | Answer | What the plugin does |
 | --- | --- |
 | A list | Stores it as the known list and decides from it |
-| `Unimplemented`, switch turned on or session's report | Continues with the known list as it is stored now, as the first version did |
+| `Unimplemented`, switch turned on or session's report | Continues with the list that a session reported last, as the first version did. A known list from an earlier read is deleted, because the profile's account can have changed since |
 | `Unimplemented`, hourly check | Changes nothing and ends the hourly check |
 | `NotFound` | Forgets the profile's stored data, as for a deleted profile. The switch goes last, so an interrupted cleanup is repeated. Shows no failure |
 | `FailedPrecondition` | Stops and shows Kandev's explanation |
@@ -148,9 +148,9 @@ Each key has one writer, because Host state has no transactions. `models/` is wr
 after an event and after a read. One lock covers looking at `read` and writing.
 
 A read always replaces the known list. A report replaces only an earlier report. No
-times are compared. `Unimplemented` clears `read` on the stored list, so that reports
-replace it again after a change to an older Kandev. Until a check gets that answer,
-reports are ignored there. The next session's report then moves the profile.
+times are compared. After a change to an older Kandev, `Unimplemented` deletes a list
+from a read, so that reports are stored again. Until a check gets that answer, reports
+are ignored there. The next session's report then moves the profile.
 
 No expected model and no pending write are stored. The switch and the profile's real
 Start model are the whole truth, so a restart needs no recovery.
@@ -182,8 +182,9 @@ may have saved the switch. Step 1 stops that check if it did not.
 Turning the switch off stops the profile's checks before it changes any state:
 
 - The plugin marks the profile as being turned off and cancels its running check. A
-  cancelled check sends no further read or `Replace`, whatever answer it still gets.
-- A `Replace` that was already sent is not cancelled, because Kandev may have saved it.
+  cancelled check sends no further read or `Replace`, whatever answer it still gets. It
+  looks for the cancellation directly before it sends.
+- A `Replace` that is already being sent is not cancelled, because Kandev may have saved it.
   It finishes within its own time limit and its success is recorded, so the card shows
   the change. Turning the switch off does not wait for it.
 - It then deletes the switch, with its own short time limit, so that a browser that
@@ -245,8 +246,9 @@ On a phone the same rows are stacked, with the switch beside the profile name.
 - If neither the ID nor the known name gives a version, the row says so. While its switch
   is off, it adds that turning it on looks for the version. While it is on, it says that
   the model cannot be followed. A name that gives a version makes it a normal row.
-- The plugin notes which checks are running before it reads the rows. A check that ends
-  in between still shows as running, so the card asks once more and gets its result.
+- The plugin notes which profiles have no running check before it reads the rows. A check
+  that runs at any time during that shows as running, even if it has ended. The card then
+  asks once more and gets its result.
 - The card uses only the answer to its latest request. A list request that was still
   under way when a switch changed cannot undo that change, with its rows or its error.
   While a switch change is being saved, the card sends no list request, and Retry is

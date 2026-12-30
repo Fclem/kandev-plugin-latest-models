@@ -134,6 +134,19 @@ func TestAKandevWithoutTheReadUsesTheKnownList(t *testing.T) {
 		require.NoError(t, check(t, e, Cause{Reported: []family.Model{opus55, opus57}}))
 		require.Equal(t, opus57, row(t, e, "p").Model)
 	})
+	t.Run("list of an earlier read of another account", func(t *testing.T) {
+		e, host := setup(t, "a/flash-4")
+		host.offer(family.Model{ID: "a/flash", Name: "Flash 5"}, flash5)
+		turnOn(t, e, "p")
+		turnOff(t, e, "p")
+		host.setModel("p", "a/flash-4")
+		host.writes, host.onRead = nil, nil
+		// The profile's new account uses the same ID for an older version.
+		reportModels(t, e, "p", family.Model{ID: "a/flash", Name: "Flash 3"}, family.Model{ID: "a/flash-4"})
+		turnOn(t, e, "p")
+		require.Empty(t, host.writes)
+		require.Nil(t, row(t, e, "p").Latest)
+	})
 }
 
 func TestAFailedReadStopsTheCheck(t *testing.T) {
@@ -350,4 +363,26 @@ func TestARowStillChecksWhenItsCheckEndsWhileTheRowsAreRead(t *testing.T) {
 		require.True(t, row(t, e, "p").Checking)
 		require.False(t, row(t, e, "p").Checking)
 	})
+}
+
+func TestARowStillChecksWhenAWholeCheckRunsWhileTheRowsAreRead(t *testing.T) {
+	e, host := setup(t, opus55.ID)
+	host.offer(opus55)
+	turnOn(t, e, "p")
+	require.False(t, row(t, e, "p").Checking)
+	host.offer(opus55, opus57)
+	host.onState = func(_ context.Context, op, _ string, apply func()) error {
+		if op == "list" {
+			host.onState = nil
+			<-e.StartCheck("p", Cause{})
+		}
+		apply()
+		return nil
+	}
+	got := row(t, e, "p")
+	require.Equal(t, opus55.ID, got.Model.ID, "the profile was read before the check")
+	require.True(t, got.Checking, "so the card asks again")
+	got = row(t, e, "p")
+	require.Equal(t, opus57, got.Model)
+	require.False(t, got.Checking)
 }

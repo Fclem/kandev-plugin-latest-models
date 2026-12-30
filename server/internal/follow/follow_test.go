@@ -31,6 +31,8 @@ type fakeHost struct {
 	onRead func(ctx context.Context) ([]family.Model, error)
 	// onProfiles runs before the profiles are listed.
 	onProfiles func()
+	// onWriter runs before the writer for a change is returned.
+	onWriter func()
 	// onReplace runs before the saved model is compared, afterReplace once a new
 	// one is saved.
 	onReplace, afterReplace func(ctx context.Context) error
@@ -38,8 +40,13 @@ type fakeHost struct {
 	onState func(ctx context.Context, op, key string, apply func()) error
 }
 
-func (h *fakeHost) AgentProfiles() pluginsdk.AgentProfileReader           { return profileAPI{h} }
-func (h *fakeHost) AgentProfileModels() pluginsdk.AgentProfileModelWriter { return profileAPI{h} }
+func (h *fakeHost) AgentProfiles() pluginsdk.AgentProfileReader { return profileAPI{h} }
+func (h *fakeHost) AgentProfileModels() pluginsdk.AgentProfileModelWriter {
+	if h.onWriter != nil {
+		h.onWriter()
+	}
+	return profileAPI{h}
+}
 func (h *fakeHost) AgentProfileModelLists() pluginsdk.AgentProfileModelListReader {
 	return profileAPI{h}
 }
@@ -157,14 +164,13 @@ func (h *fakeHost) DeleteState(ctx context.Context, _, _, key string) error {
 	return h.access(ctx, "delete", key, func() { delete(h.state, key) })
 }
 
-func (h *fakeHost) ListState(context.Context, string, string) ([]pluginsdk.StateEntry, error) {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	var out []pluginsdk.StateEntry
-	for key, value := range h.state {
-		out = append(out, pluginsdk.StateEntry{Key: key, Value: value})
-	}
-	return out, nil
+func (h *fakeHost) ListState(ctx context.Context, _, _ string) (out []pluginsdk.StateEntry, err error) {
+	err = h.access(ctx, "list", "", func() {
+		for key, value := range h.state {
+			out = append(out, pluginsdk.StateEntry{Key: key, Value: value})
+		}
+	})
+	return out, err
 }
 
 func (h *fakeHost) GetConfig(context.Context) (map[string]any, error)       { return nil, nil }

@@ -117,17 +117,17 @@ func (e *Engine) saveRead(ctx context.Context, host pluginsdk.Host, profileID st
 	return saveKnown(ctx, host, profileID, list)
 }
 
-// releaseRead returns the known list and lets reports replace it again, after a
-// change to a Kandev without the model read.
-func (e *Engine) releaseRead(ctx context.Context, host pluginsdk.Host, profileID string) (knownList, error) {
+// reported returns the list that a session reported, for a Kandev without the
+// model read. A list from an earlier read is deleted: the profile's account can
+// have changed since then. Reports are stored again after that.
+func (e *Engine) reported(ctx context.Context, host pluginsdk.Host, profileID string) (knownList, error) {
 	e.known.Lock()
 	defer e.known.Unlock()
 	known, err := loadKnown(ctx, host, profileID)
 	if err != nil || !known.read {
 		return known, err
 	}
-	known.read = false
-	return known, saveKnown(ctx, host, profileID, known)
+	return knownList{}, host.DeleteState(ctx, stateScope, "", modelsPrefix+profileID)
 }
 
 func loadKnown(ctx context.Context, host pluginsdk.Host, profileID string) (knownList, error) {

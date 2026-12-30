@@ -62,9 +62,9 @@ func (e *Engine) List(ctx context.Context) ([]Row, error) {
 	if err != nil {
 		return nil, err
 	}
-	// A check that ends while the rows are read still shows as running, because
-	// the rows can be older than its result.
-	checking := e.checking()
+	// A check that runs at any time while the rows are read shows as running,
+	// because the rows can be older than its result.
+	idle := e.idle()
 	profiles, err := listProfiles(ctx, host)
 	if err != nil {
 		return nil, err
@@ -85,7 +85,7 @@ func (e *Engine) List(ctx context.Context) ([]Row, error) {
 		known := decodeKnown(state[modelsPrefix+p.ID])
 		row := Row{
 			ID: p.ID, Agent: p.DisplayName, Name: p.Name, Model: describe(known.models, p.Model),
-			SeenAt: known.at, Checking: checking[p.ID], RequireExact: p.RequireExactModel,
+			SeenAt: known.at, RequireExact: p.RequireExactModel,
 			CanFollow: family.Followable(p.Model),
 		}
 		_, row.On = state[switchPrefix+p.ID]
@@ -100,6 +100,7 @@ func (e *Engine) List(ctx context.Context) ([]Row, error) {
 		}
 		if s := e.profiles[p.ID]; s != nil {
 			row.Failure = s.failure
+			row.Checking = s.begun != idle[p.ID]
 		}
 		rows = append(rows, row)
 	}
@@ -112,12 +113,15 @@ func (e *Engine) List(ctx context.Context) ([]Row, error) {
 	return rows, nil
 }
 
-func (e *Engine) checking() map[string]bool {
+// idle returns how many checks have begun for each profile that has none now.
+func (e *Engine) idle() map[string]int {
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	out := make(map[string]bool)
+	out := make(map[string]int)
 	for id, p := range e.profiles {
-		out[id] = p.pending > 0
+		if p.pending == 0 {
+			out[id] = p.begun
+		}
 	}
 	return out
 }

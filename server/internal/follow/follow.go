@@ -66,6 +66,8 @@ type profileState struct {
 	turningOff bool
 	// pending counts checks and switch changes that wait or run.
 	pending int
+	// begun counts all checks and switch changes so far.
+	begun int
 	// cancel stops the running check. It does not reach a change already sent.
 	cancel  context.CancelFunc
 	failure *Failure
@@ -111,6 +113,7 @@ func (e *Engine) expect(profileID string) (done func()) {
 	defer e.mu.Unlock()
 	p := e.profile(profileID)
 	p.pending++
+	p.begun++
 	return func() {
 		e.mu.Lock()
 		defer e.mu.Unlock()
@@ -313,7 +316,7 @@ func (e *Engine) decide(ctx context.Context, profileID string, cause Cause) (res
 	case codes.OK:
 		err = e.saveRead(ctx, host, profileID, list)
 	case codes.Unimplemented:
-		list, err = e.releaseRead(ctx, host, profileID)
+		list, err = e.reported(ctx, host, profileID)
 		if err == nil && cause.Hourly {
 			return noModelRead, nil
 		}
@@ -338,9 +341,6 @@ func (e *Engine) move(ctx context.Context, host pluginsdk.Host, profile pluginsd
 		if !ok {
 			return nil
 		}
-		if err := ctx.Err(); err != nil {
-			return err
-		}
 		got, err := e.replace(ctx, host, profile.ID, current, target)
 		if err != nil {
 			return err
@@ -354,11 +354,14 @@ func (e *Engine) move(ctx context.Context, host pluginsdk.Host, profile pluginsd
 }
 
 // replace sends one change and records its success. Kandev may save the model
-// before its answer gets lost, so nothing cancels a change that was sent.
+// before its answer gets lost, so nothing cancels a change that is being sent.
 func (e *Engine) replace(ctx context.Context, host pluginsdk.Host, profileID, from, to string) (*pluginsdk.ReplaceProfileModelResult, error) {
 	writer, ok := pluginsdk.AgentProfileModels(host)
 	if !ok {
 		return nil, status.Error(codes.Unimplemented, "agent profile model writes are not available")
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err // the last moment at which turning off stops the change
 	}
 	ctx = context.WithoutCancel(ctx)
 	replaceCtx, cancel := context.WithTimeout(ctx, replaceTimeout)
