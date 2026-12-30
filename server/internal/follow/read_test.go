@@ -240,6 +240,34 @@ func TestOnlyAReportWithAHigherVersionStartsARead(t *testing.T) {
 	require.Nil(t, row(t, e, "p").Failure)
 }
 
+func TestWaitingReportsShareOneCheck(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		e, host := liveSetup(t)
+		host.offer(opus55)
+		turnOn(t, e, "p")
+		release := make(chan struct{})
+		host.onRead = func(context.Context) ([]family.Model, error) { <-release; return []family.Model{opus55}, nil }
+		_, err := e.SetSwitch(t.Context(), "other", true, true)
+		require.NoError(t, err)
+		synctest.Wait()
+		require.Equal(t, 2, host.readCount())
+		for range 5 {
+			e.CheckReport(&Report{ProfileID: "p", Models: []family.Model{opus55, opus57}})
+		}
+		// An older session does not hide the version that the others reported.
+		e.CheckReport(&Report{ProfileID: "p", Models: []family.Model{opus55}})
+		close(release)
+		synctest.Wait()
+		require.Equal(t, 3, host.readCount())
+
+		host.offer(opus55, opus57)
+		e.CheckReport(&Report{ProfileID: "p", Models: []family.Model{opus55, opus57}})
+		synctest.Wait()
+		require.Equal(t, opus57, row(t, e, "p").Model)
+		require.False(t, row(t, e, "p").Checking)
+	})
+}
+
 func TestAnOffProfileIsNotRead(t *testing.T) {
 	e, host := setup(t, opus55.ID)
 	host.offer(opus55, opus57)

@@ -109,9 +109,10 @@ chose this scope on 2026-12-23 in place of the original alias request.
 - A Start model whose ID has no version is followed only while the known list has its
   display name with a version. If the agent drops that model, the row says that it
   cannot be followed.
-- For such a model, the plugin compares the versions in the names it has just read. If
-  the profile's account changes between that read and the change, and the new account
-  uses the same ID for a newer version, the profile can move to an older one.
+- When a version is only in a display name, the plugin compares the names it has just
+  read. If the user changes the profile's account but not its model between that read and
+  the change, and the new account uses the same ID for another version, the profile can
+  move to an older one.
 - Running and resumed sessions keep their model.
 - Workflow rules that name a model do not follow. A workflow step can select a
   followed profile instead.

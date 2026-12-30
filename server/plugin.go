@@ -69,7 +69,7 @@ func (p *plugin) OnEvent(ctx context.Context, e *pluginsdk.Event) error {
 		return err
 	}
 	if report != nil {
-		p.engine.StartCheck(report.ProfileID, follow.Cause{Reported: report.Models})
+		p.engine.CheckReport(report)
 	}
 	return nil
 }

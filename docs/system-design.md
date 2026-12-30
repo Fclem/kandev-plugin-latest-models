@@ -48,7 +48,7 @@ Kandev checks that the profile offers the new model, which can start the agent o
 | --- | --- |
 | `replaced` | Records the change |
 | `unchanged` | Nothing |
-| `conflict` | Decides again from the model that is saved now, at most three times |
+| `conflict` | Starts again with the profile and its models, at most three times in all |
 | `FailedPrecondition` | Shows Kandev's explanation |
 | `InvalidArgument`, `NotFound`, `PermissionDenied`, `Unimplemented` | Shows a fixed text |
 | `Unavailable`, a time limit or any other error | Shows that the change is not confirmed. Kandev can send these after it saved the model, or the connection can break then |
@@ -162,14 +162,22 @@ Kandev allows those 10 and 15 seconds, and reading or confirming models can take
 longer. A check's own time limit starts when its turn comes, not while it waits.
 
 1. Stop if the switch is off.
-2. If a session's report caused the check, stop unless the reported list has a higher
+2. Read the profile's Start model now.
+3. If a session's report caused the check, stop unless the reported list has a higher
    version of the Start model's family. Most sessions therefore start no extra agent.
    Stopping here keeps an earlier failure on the card, because nothing was checked.
-3. [Read the models](#model-read). Stop if there is no list to use.
-4. Read the profile's Start model now.
-5. Find its family and the newest version of it in the list from step 3. Stop unless
+4. [Read the models](#model-read). Stop if there is no list to use.
+5. Find the Start model's family and the newest version of it in that list. Stop unless
    that version is higher. The old version does not need to be in the list.
-6. Replace the model, with the one from step 4 as the expected value.
+6. Replace the model, with the one from step 2 as the expected value. After a conflict,
+   continue with step 2, and leave out step 3.
+
+The profile comes before its models. A model that the user saves after step 2 therefore
+causes a conflict. It is never compared with a list from the earlier settings, in which a
+name can stand for another version.
+
+At most one check per profile waits because of reports. It takes the models of all reports
+that arrive until its turn comes, so that repeated reports cannot fill the queue.
 
 Switch changes of one profile run one after the other, from looking at the profile to
 saving or deleting the switch. They do not wait for a check. Turning the switch on right
@@ -193,9 +201,10 @@ Turning the switch off stops the profile's checks before it changes any state:
   off in step 1. If the deletion failed, the switch is still on and the card shows the
   error.
 
-If the profile is missing in step 2 or 4, the check fails and keeps the switch. The
-profile list comes in pages, and a profile can move between them.
-Only `NotFound` from the read removes stored data. On a Kandev without the read, the
+If the profile is missing in step 2, a check without a report still reads its models.
+Only `NotFound` from that read removes stored data. In every other case the check fails
+and keeps the switch, because the profile list comes in pages and a profile can move
+between them. On a Kandev without the read, the
 records of a deleted profile stay. They are never shown and cause no agent start.
 
 Repeating a check is safe: after a success, step 5 finds nothing higher.

@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -51,7 +52,7 @@ var (
 
 // Cause tells why a check runs. The zero value is a switch turned on.
 type Cause struct {
-	// Reported is the list of a session. Without a higher version in it the
+	// Reported has the models that sessions reported. Without a higher version in it the
 	// check starts no agent.
 	Reported []family.Model
 	// Hourly checks change nothing on a Kandev without the model read.
@@ -66,6 +67,8 @@ type profileState struct {
 	turningOff bool
 	// pending counts checks and switch changes that wait or run.
 	pending int
+	// reported has the models of the session reports whose check waits.
+	reported []family.Model
 	// begun counts all checks and switch changes so far.
 	begun int
 	// cancel stops the running check. It does not reach a change already sent.
@@ -188,6 +191,23 @@ func (e *Engine) StartCheck(profileID string, cause Cause) <-chan struct{} {
 	return finished
 }
 
+// CheckReport starts a check for a session's report. While one waits for its turn,
+// it takes further reports too, so that they never pile up.
+func (e *Engine) CheckReport(report *Report) {
+	e.mu.Lock()
+	p := e.profile(report.ProfileID)
+	waiting := len(p.reported) > 0
+	for _, m := range report.Models {
+		if !slices.Contains(p.reported, m) {
+			p.reported = append(p.reported, m)
+		}
+	}
+	e.mu.Unlock()
+	if !waiting {
+		e.StartCheck(report.ProfileID, Cause{Reported: report.Models})
+	}
+}
+
 // Watch checks the switched-on profiles shortly after the start and then every
 // hour. It ends with ctx, or when Kandev has no model read.
 func (e *Engine) Watch(ctx context.Context) {
@@ -264,6 +284,9 @@ func (e *Engine) check(ctx context.Context, profileID string, cause Cause) (resu
 
 	e.mu.Lock()
 	p := e.profile(profileID)
+	if cause.Reported != nil && p.reported != nil {
+		cause.Reported, p.reported = p.reported, nil
+	}
 	if p.turningOff {
 		e.mu.Unlock()
 		return skipped, nil
@@ -296,21 +319,36 @@ func (e *Engine) decide(ctx context.Context, profileID string, cause Cause) (res
 	if _, on, err := host.GetState(ctx, stateScope, "", switchPrefix+profileID); err != nil || !on {
 		return skipped, err
 	}
-	if cause.Reported != nil {
-		profile, err := findProfile(ctx, host, profileID)
-		if err != nil {
-			return skipped, err
+	for range maxAttempts {
+		got, conflict, err := e.attempt(ctx, host, profileID, cause)
+		if !conflict {
+			return got, err
 		}
+		cause.Reported = nil // the user's new model needs its own decision
+	}
+	return checked, errors.New("the profile's model keeps changing")
+}
+
+// attempt makes one decision. It looks at the profile before it reads the models:
+// a model that the user saves after that causes a conflict, so it is never judged
+// by a list from earlier settings.
+func (e *Engine) attempt(ctx context.Context, host pluginsdk.Host, profileID string, cause Cause) (got result, conflict bool, err error) {
+	// A missing profile can be deleted, which only the read can tell.
+	profile, missing := findProfile(ctx, host, profileID)
+	if missing != nil && (cause.Reported != nil || !errors.Is(missing, ErrProfileNotFound)) {
+		return skipped, false, missing
+	}
+	if cause.Reported != nil {
 		if _, higher := newer(cause.Reported, profile.Model); !higher {
-			return skipped, nil
+			return skipped, false, nil
 		}
 	}
 	if err := ctx.Err(); err != nil {
-		return skipped, err // the switch was turned off, or the time is over
+		return skipped, false, err // the switch was turned off, or the time is over
 	}
 	list, err := readModels(ctx, host, profileID)
 	if err := ctx.Err(); err != nil {
-		return skipped, err
+		return skipped, false, err
 	}
 	switch status.Code(err) {
 	case codes.OK:
@@ -318,50 +356,35 @@ func (e *Engine) decide(ctx context.Context, profileID string, cause Cause) (res
 	case codes.Unimplemented:
 		list, err = e.reported(ctx, host, profileID)
 		if err == nil && cause.Hourly {
-			return noModelRead, nil
+			return noModelRead, false, nil
 		}
 	case codes.NotFound:
-		return checked, e.forget(ctx, host, profileID)
+		return checked, false, e.forget(ctx, host, profileID)
+	}
+	if err == nil {
+		err = missing
 	}
 	if err != nil {
-		return checked, err
+		return checked, false, err
 	}
-	profile, err := findProfile(ctx, host, profileID)
-	if err != nil {
-		return checked, err
+	target, higher := newer(list.models, profile.Model)
+	if !higher {
+		return checked, false, nil
 	}
-	return checked, e.move(ctx, host, profile, list.models)
+	conflict, err = e.replace(ctx, host, profileID, profile.Model, target)
+	return checked, conflict, err
 }
 
-// move replaces the profile's Start model if models has a higher version.
-func (e *Engine) move(ctx context.Context, host pluginsdk.Host, profile pluginsdk.AgentProfile, models []family.Model) error {
-	current := profile.Model
-	for range maxAttempts {
-		target, ok := newer(models, current)
-		if !ok {
-			return nil
-		}
-		got, err := e.replace(ctx, host, profile.ID, current, target)
-		if err != nil {
-			return err
-		}
-		if got.Outcome != pluginsdk.ProfileModelConflict {
-			return nil
-		}
-		current = got.CurrentModel // someone chose another model: decide again from it
-	}
-	return errors.New("the profile's model keeps changing")
-}
-
-// replace sends one change and records its success. Kandev may save the model
+// replace sends one change and records its success. A conflict means that the
+// profile has another model than from. Kandev may save the model
 // before its answer gets lost, so nothing cancels a change that is being sent.
-func (e *Engine) replace(ctx context.Context, host pluginsdk.Host, profileID, from, to string) (*pluginsdk.ReplaceProfileModelResult, error) {
+func (e *Engine) replace(ctx context.Context, host pluginsdk.Host, profileID, from, to string) (conflict bool, err error) {
 	writer, ok := pluginsdk.AgentProfileModels(host)
 	if !ok {
-		return nil, status.Error(codes.Unimplemented, "agent profile model writes are not available")
+		return false, status.Error(codes.Unimplemented, "agent profile model writes are not available")
 	}
 	if err := ctx.Err(); err != nil {
-		return nil, err // the last moment at which turning off stops the change
+		return false, err // the last moment at which turning off stops the change
 	}
 	ctx = context.WithoutCancel(ctx)
 	replaceCtx, cancel := context.WithTimeout(ctx, replaceTimeout)
@@ -372,9 +395,9 @@ func (e *Engine) replace(ctx context.Context, host pluginsdk.Host, profileID, fr
 	switch status.Code(err) {
 	case codes.OK:
 	case codes.InvalidArgument, codes.NotFound, codes.FailedPrecondition, codes.PermissionDenied, codes.Unimplemented:
-		return nil, err // a clear refusal
+		return false, err // a clear refusal
 	default:
-		return nil, &unconfirmedError{err}
+		return false, &unconfirmedError{err}
 	}
 	switch got.Outcome {
 	case pluginsdk.ProfileModelReplaced:
@@ -383,13 +406,13 @@ func (e *Engine) replace(ctx context.Context, host pluginsdk.Host, profileID, fr
 		if err := host.SetState(stateCtx, stateScope, "", changePrefix+profileID, map[string]any{
 			"from": from, "to": to, "at": e.timestamp(),
 		}); err != nil {
-			return nil, &unconfirmedError{err}
+			return false, &unconfirmedError{err}
 		}
 	case pluginsdk.ProfileModelUnchanged, pluginsdk.ProfileModelConflict:
 	default:
-		return nil, &unconfirmedError{fmt.Errorf("unknown replacement outcome %q", got.Outcome)}
+		return false, &unconfirmedError{fmt.Errorf("unknown replacement outcome %q", got.Outcome)}
 	}
-	return got, nil
+	return got.Outcome == pluginsdk.ProfileModelConflict, nil
 }
 
 // newer returns the newest version of current's family if it is higher.

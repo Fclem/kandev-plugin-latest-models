@@ -322,6 +322,31 @@ func TestCheckDecidesAgainAfterAConcurrentChange(t *testing.T) {
 	require.Equal(t, sol6.ID, host.writes[0].Expected)
 }
 
+func TestAModelSavedDuringACheckIsJudgedByItsOwnAccount(t *testing.T) {
+	for _, during := range []string{"read", "change"} {
+		t.Run(during, func(t *testing.T) {
+			e, host := setup(t, opus55.ID)
+			save := func() {
+				host.setModel("p", "a/flash-4")
+				// The new account uses the same ID for an older version.
+				host.offer(family.Model{ID: "a/flash", Name: "Flash 3"}, family.Model{ID: "a/flash-4"})
+			}
+			earlier := []family.Model{opus57, {ID: "a/flash", Name: "Flash 5"}}
+			host.offer(earlier...)
+			if during == "read" {
+				host.onRead = func(context.Context) ([]family.Model, error) { save(); return earlier, nil }
+			} else {
+				host.onReplace = func(context.Context) error { host.onReplace = nil; save(); return nil }
+			}
+			turnOn(t, e, "p")
+			require.Empty(t, host.writes)
+			require.Equal(t, "a/flash-4", row(t, e, "p").Model.ID)
+			require.Nil(t, row(t, e, "p").Failure)
+			require.Equal(t, 2, host.readCount())
+		})
+	}
+}
+
 func TestCheckGivesUpWhenTheModelKeepsChanging(t *testing.T) {
 	e, host := setup(t, opus55.ID)
 	turnOn(t, e, "p")

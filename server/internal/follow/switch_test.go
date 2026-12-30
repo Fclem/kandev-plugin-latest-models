@@ -39,7 +39,7 @@ func set(ctx context.Context, e *Engine, on bool) <-chan error {
 }
 
 func TestTurningOffBeforeAChangeIsSent(t *testing.T) {
-	for _, waitsFor := range []string{"switch", "profile before the read", "read", "profile after the read", "writer"} {
+	for _, waitsFor := range []string{"switch", "profile before the read", "read", "writer"} {
 		for name, answer := range map[string]error{"deleted": nil, "deleted with an error": errState} {
 			t.Run(waitsFor+"/"+name, func(t *testing.T) {
 				synctest.Test(t, func(t *testing.T) {
@@ -80,10 +80,6 @@ func TestTurningOffBeforeAChangeIsSent(t *testing.T) {
 							block()
 							return []family.Model{opus55, opus57}, nil
 						}
-					case "profile after the read":
-						cause = Cause{}
-						reads++
-						host.onProfiles = block
 					case "writer":
 						cause = Cause{}
 						reads++
