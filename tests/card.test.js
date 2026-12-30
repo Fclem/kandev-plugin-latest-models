@@ -79,7 +79,7 @@ test("a switch saves and shows the change", async () => {
   const card = await mount((key) => ({
     profiles: [key === "follow.set" ? { ...profile, on: true, model: profile.latest, change: { from: "a/opus-5-5", to: "a/opus-5-6", at: "t" } } : profile],
   }));
-  assert.match(card.text(), /Opus-latest.*Opus 5\.6, seen just now.*Now: Opus 5\.5/);
+  assert.match(card.text(), /Opus-latest.*Opus 5\.6, seen just now.*Now: a\/opus-5-5/, "the saved ID, because the name can come from an old list");
   await card.toggle(true);
   assert.deepEqual(card.calls[1], ["follow.set", { profile_id: "p", on: true }]);
   assert.equal(card.find("Switch")[0].props.checked, true);

@@ -62,7 +62,8 @@ function makeCard(host) {
         add("latest", muted, t(row.seen_at ? "notOffered" : "notSeen"));
       }
       if (!row.latest || row.latest.id !== row.model.id) {
-        add("current", muted, t("current", { model: modelName(row.model) }));
+        // The saved ID: a name comes from the list, which can be older than the model.
+        add("current", muted, t("current", { model: row.model.id }));
       }
     } else {
       add("current", undefined, row.model.id ? modelName(row.model) : t("noModel"));

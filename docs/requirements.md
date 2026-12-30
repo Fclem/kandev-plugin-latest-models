@@ -105,7 +105,10 @@ chose this scope on 2026-12-23 in place of the original alias request.
   whose secrets need a user or a workspace is not moved, as in the first version. The
   row shows that its models could not be read.
 - On a Kandev without the model read, a new version is noticed only when a session of
-  that profile reports it, and a profile that cannot start is never moved.
+  that profile reports it, and a profile that cannot start is never moved. Versions that
+  are only in a display name come from the last report. If the user changed the profile's
+  account since then, and the new account uses the same ID for another version, the
+  profile can move to an older one. Version 0.1.0 does the same.
 - A Start model whose ID has no version is followed only while the known list has its
   display name with a version. If the agent drops that model, the row says that it
   cannot be followed.
