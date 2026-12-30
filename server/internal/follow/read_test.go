@@ -256,6 +256,38 @@ func TestAReportOfTheSameModelStartsNoRead(t *testing.T) {
 	require.Equal(t, before+1, host.readCount())
 }
 
+func TestAWithdrawnModelKeepsItsVersion(t *testing.T) {
+	// The ID alone says 4, the name says 4.1.
+	december := family.Model{ID: "p/deepseek-v4-flash", Name: "DeepSeek V4.1 Flash 1214"}
+	september := family.Model{ID: "p/deepseek-v4.1-flash", Name: "DeepSeek V4.1 Flash"}
+	next := family.Model{ID: "p/deepseek-v4.2-flash", Name: "DeepSeek V4.2 Flash"}
+	e, host := setup(t, december.ID)
+	host.offer(december, september)
+	turnOn(t, e, "p")
+
+	host.offer(september)
+	for range 2 {
+		e.checkAll(t.Context())
+	}
+	reads := host.readCount()
+	require.NoError(t, check(t, e, Cause{Reported: []family.Model{september}}))
+	require.Equal(t, reads, host.readCount(), "a report of the same version starts no read")
+
+	restarted := New(e.host, e.now)
+	restarted.checkAll(t.Context())
+	require.Empty(t, host.writes)
+
+	host.offer(september, next)
+	restarted.checkAll(t.Context())
+	require.Equal(t, next, row(t, restarted, "p").Model)
+
+	// The kept name belongs to one ID only.
+	host.setModel("p", "p/deepseek-v4-flash:free")
+	host.offer(family.Model{ID: "p/deepseek-v4.1-flash:free"})
+	restarted.checkAll(t.Context())
+	require.Equal(t, "p/deepseek-v4.1-flash:free", row(t, restarted, "p").Model.ID)
+}
+
 func TestWaitingReportsShareOneCheck(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		e, host := liveSetup(t)

@@ -338,8 +338,11 @@ func (e *Engine) attempt(ctx context.Context, host pluginsdk.Host, profileID str
 	if missing != nil && (cause.Reported != nil || !errors.Is(missing, ErrProfileNotFound)) {
 		return skipped, false, missing
 	}
-	if cause.Reported != nil && !reportsNewer(cause.Reported, profile.Model) {
-		return skipped, false, nil
+	if cause.Reported != nil {
+		known, err := loadKnown(ctx, host, profileID)
+		if err != nil || !reportsNewer(cause.Reported, known.describe(profile.Model)) {
+			return skipped, false, err
+		}
 	}
 	if err := ctx.Err(); err != nil {
 		return skipped, false, err // the switch was turned off, or the time is over
@@ -350,7 +353,7 @@ func (e *Engine) attempt(ctx context.Context, host pluginsdk.Host, profileID str
 	}
 	switch status.Code(err) {
 	case codes.OK:
-		err = e.saveRead(ctx, host, profileID, list)
+		list, err = e.saveRead(ctx, host, profileID, profile.Model, list)
 	case codes.Unimplemented:
 		list, err = e.reported(ctx, host, profileID)
 		if err == nil && cause.Hourly {
@@ -365,7 +368,7 @@ func (e *Engine) attempt(ctx context.Context, host pluginsdk.Host, profileID str
 	if err != nil {
 		return checked, false, err
 	}
-	target, higher := newer(list.models, profile.Model)
+	target, higher := newer(list.models, list.describe(profile.Model))
 	if !higher {
 		return checked, false, nil
 	}
@@ -413,33 +416,29 @@ func (e *Engine) replace(ctx context.Context, host pluginsdk.Host, profileID, fr
 	return got.Outcome == pluginsdk.ProfileModelConflict, nil
 }
 
-// newer returns the newest version of current's family if it is higher.
-func newer(models []family.Model, current string) (string, bool) {
-	return newerThan(models, describe(models, current))
-}
-
 // reportsNewer tells whether any report can have a higher version than current.
-// Sessions can name the same model differently, so every name counts. The ID alone
-// counts only if no report has the model, because a name can be more exact.
-func reportsNewer(reported []family.Model, current string) bool {
+// Sessions can name the same model differently, so every name counts. The known
+// name counts only if no report has the model.
+func reportsNewer(reported []family.Model, current family.Model) bool {
 	found := false
 	for _, m := range reported {
-		if m.ID != current {
+		if m.ID != current.ID {
 			continue
 		}
 		found = true
-		if _, higher := newerThan(reported, m); higher {
+		if _, higher := newer(reported, m); higher {
 			return true
 		}
 	}
 	if found {
 		return false
 	}
-	_, higher := newerThan(reported, family.Model{ID: current})
+	_, higher := newer(reported, current)
 	return higher
 }
 
-func newerThan(models []family.Model, current family.Model) (string, bool) {
+// newer returns the newest version of current's family if it is higher.
+func newer(models []family.Model, current family.Model) (string, bool) {
 	parsed, ok := family.Parse(current)
 	if !ok {
 		return "", false

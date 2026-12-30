@@ -84,7 +84,7 @@ func (e *Engine) List(ctx context.Context) ([]Row, error) {
 	for _, p := range profiles {
 		known := decodeKnown(state[modelsPrefix+p.ID])
 		row := Row{
-			ID: p.ID, Agent: p.DisplayName, Name: p.Name, Model: describe(known.models, p.Model),
+			ID: p.ID, Agent: p.DisplayName, Name: p.Name, Model: known.describe(p.Model),
 			SeenAt: known.at, RequireExact: p.RequireExactModel,
 			CanFollow: family.Followable(p.Model),
 		}
@@ -157,16 +157,6 @@ func findProfile(ctx context.Context, host pluginsdk.Host, profileID string) (pl
 		}
 	}
 	return pluginsdk.AgentProfile{}, ErrProfileNotFound
-}
-
-// describe adds the known name to a model ID.
-func describe(models []family.Model, id string) family.Model {
-	for _, m := range models {
-		if m.ID == id {
-			return m
-		}
-	}
-	return family.Model{ID: id}
 }
 
 // failure keeps Kandev's own explanation for refusals, which it writes for

@@ -147,7 +147,7 @@ Host state, scope `instance`:
 | Key | Value |
 | --- | --- |
 | `switch/<profile_id>` | Present while the switch is on |
-| `models/<profile_id>` | `{ "at", "read", "models": [{ "id", "name" }] }`. `at` is the report time or Kandev's discovery time. `read` is true for a list from a read |
+| `models/<profile_id>` | `{ "at", "read", "models": [{ "id", "name" }], "last" }`. `at` is the report time or Kandev's discovery time. `read` is true for a list from a read. `last` is the Start model with its last known name, if the read no longer has it |
 | `change/<profile_id>` | `{ "from", "to", "at" }` of the last change |
 
 Each key has one writer, because Host state has no transactions. `models/` is written
@@ -174,7 +174,8 @@ longer. A check's own time limit starts when its turn comes, not while it waits.
    Stopping here keeps an earlier failure on the card, because nothing was checked.
 4. [Read the models](#model-read). Stop if there is no list to use.
 5. Find the Start model's family and the newest version of it in that list. Stop unless
-   that version is higher. The old version does not need to be in the list.
+   that version is higher. The old version does not need to be in the list: its last
+   known name then gives its version, because the ID alone can be less exact.
 6. Replace the model, with the one from step 2 as the expected value. After a conflict,
    continue with step 2, and leave out step 3.
 
@@ -185,6 +186,7 @@ name can stand for another version.
 At most one check per profile waits because of reports. It takes the models of all reports
 that arrive until its turn comes, so that repeated reports cannot fill the queue. Sessions
 can name the same ID differently, so step 3 tries every reported name of the Start model.
+If no report has that model, its last known name counts.
 
 Switch changes of one profile run one after the other, from looking at the profile to
 saving or deleting the switch. They do not wait for a check. Turning the switch on right

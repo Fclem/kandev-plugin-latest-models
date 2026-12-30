@@ -34,6 +34,22 @@ type knownList struct {
 	// because a session keeps the account it started with.
 	read   bool
 	models []family.Model
+	// last is the Start model as last named, if a read no longer has it. A name can
+	// have a more exact version than the ID.
+	last family.Model
+}
+
+// describe adds the known name to a model ID.
+func (k knownList) describe(id string) family.Model {
+	for _, m := range k.models {
+		if m.ID == id {
+			return m
+		}
+	}
+	if k.last.ID == id {
+		return k.last
+	}
+	return family.Model{ID: id}
 }
 
 // SessionProfile records which profile a session uses. It returns the session's
@@ -111,10 +127,19 @@ func readModels(ctx context.Context, host pluginsdk.Host, profileID string) (kno
 	return known, nil
 }
 
-func (e *Engine) saveRead(ctx context.Context, host pluginsdk.Host, profileID string, list knownList) error {
+// saveRead stores the profile's own list. It returns the list with the last known
+// name of the Start model if the list lacks that model.
+func (e *Engine) saveRead(ctx context.Context, host pluginsdk.Host, profileID, start string, list knownList) (knownList, error) {
 	e.known.Lock()
 	defer e.known.Unlock()
-	return saveKnown(ctx, host, profileID, list)
+	if list.describe(start).Name == "" {
+		known, err := loadKnown(ctx, host, profileID)
+		if err != nil {
+			return list, err
+		}
+		list.last = known.describe(start)
+	}
+	return list, saveKnown(ctx, host, profileID, list)
 }
 
 // reported returns the list that a session reported, for a Kandev without the
@@ -140,14 +165,18 @@ func saveKnown(ctx context.Context, host pluginsdk.Host, profileID string, known
 	for i, m := range known.models {
 		models[i] = map[string]any{"id": m.ID, "name": m.Name}
 	}
-	return host.SetState(ctx, stateScope, "", modelsPrefix+profileID, map[string]any{
-		"at": known.at, "read": known.read, "models": models,
-	})
+	value := map[string]any{"at": known.at, "read": known.read, "models": models}
+	if known.last.Name != "" {
+		value["last"] = map[string]any{"id": known.last.ID, "name": known.last.Name}
+	}
+	return host.SetState(ctx, stateScope, "", modelsPrefix+profileID, value)
 }
 
 func decodeKnown(value map[string]any) knownList {
 	out := knownList{at: text(value, "at")}
 	out.read, _ = value["read"].(bool)
+	last, _ := value["last"].(map[string]any)
+	out.last = family.Model{ID: text(last, "id"), Name: text(last, "name")}
 	list, _ := value["models"].([]any)
 	for _, item := range list {
 		if m, ok := item.(map[string]any); ok {

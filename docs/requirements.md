@@ -109,9 +109,9 @@ chose this scope on 2026-12-23 in place of the original alias request.
   are only in a display name come from the last report. If the user changed the profile's
   account since then, and the new account uses the same ID for another version, the
   profile can move to an older one. Version 0.1.0 does the same.
-- A Start model whose ID has no version is followed only while the known list has its
-  display name with a version. If the agent drops that model, the row says that it
-  cannot be followed.
+- A Start model whose ID has no version is followed only if a model list had its display
+  name with a version. If the agent drops that model later, the last known name counts.
+  On a Kandev without the model read, the plugin then has only the ID.
 - When a version is only in a display name, the plugin compares the names it has just
   read. If the user changes the profile's account but not its model between that read and
   the change, and the new account uses the same ID for another version, the profile can
