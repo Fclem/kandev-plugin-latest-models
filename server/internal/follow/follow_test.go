@@ -216,6 +216,44 @@ func TestCheckNeverLowersOrGuesses(t *testing.T) {
 	}
 }
 
+// The models and names are from provider catalogs. Version 0.1.0 moved the newer
+// model of each pair to the older one.
+func TestCheckKeepsTheNewerReleaseAndLeavesTheOlderOne(t *testing.T) {
+	for name, tc := range map[string]struct{ older, newer family.Model }{
+		"Grok": {
+			family.Model{ID: "openrouter/x-ai/grok-4.20", Name: "Grok 4.20"},
+			family.Model{ID: "openrouter/x-ai/grok-4.7", Name: "Grok 4.7"},
+		},
+		"Venice GPT Luna": {
+			family.Model{ID: "venice/openai-gpt-56-luna", Name: "GPT-5.6 Luna"},
+			family.Model{ID: "venice/openai-gpt-6-luna", Name: "GPT-6 Luna"},
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			e, host := setup(t, tc.newer.ID)
+			require.NoError(t, e.SetSwitch(t.Context(), "p", true))
+			reportModels(t, e, "p", tc.older, tc.newer)
+			require.NoError(t, e.Check(t.Context(), "p"))
+			require.Empty(t, host.writes)
+			require.Equal(t, &tc.newer, row(t, e, "p").Latest)
+
+			host.setModel("p", tc.older.ID)
+			require.NoError(t, e.Check(t.Context(), "p"))
+			require.Equal(t, tc.newer, row(t, e, "p").Model)
+		})
+	}
+}
+
+func TestCheckKeepsAModelWhoseNameIsMoreExactThanItsID(t *testing.T) {
+	december := family.Model{ID: "aimlapi/deepseek/deepseek-v4-flash", Name: "DeepSeek V4.1 Flash 1214"}
+	september := family.Model{ID: "aimlapi/deepseek/deepseek-v4.1-flash", Name: "DeepSeek V4.1 Flash"}
+	e, host := setup(t, december.ID)
+	require.NoError(t, e.SetSwitch(t.Context(), "p", true))
+	reportModels(t, e, "p", december, september)
+	require.NoError(t, e.Check(t.Context(), "p"))
+	require.Empty(t, host.writes)
+}
+
 func TestCheckDecidesAgainAfterAConcurrentChange(t *testing.T) {
 	e, host := setup(t, opus55.ID)
 	require.NoError(t, e.SetSwitch(t.Context(), "p", true))

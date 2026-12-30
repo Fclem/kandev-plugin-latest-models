@@ -76,8 +76,14 @@ and OpenCode lists.
    `opus-5-6` is 5.6.
 7. All other tokens belong to the family. Size, tier, `preview`, `free` and effort
    words therefore separate families.
-8. When the ID has no version, take only the version from the display name.
-9. A name with `latest`, `default` or `auto`, or without a version, has no family.
+8. When the ID has no version, take only the version from the display name. When the
+   name continues the ID's version, take the name's: `deepseek-v4-flash` named
+   "DeepSeek V4.1 Flash" is 4.1. In all other cases the ID counts.
+9. A version that is a single two-digit number in the ID, as in `gpt-56-luna`, counts
+   only if the display name explains it: "GPT-5.6" is 5.6 and "GPT-10" is 10. Without
+   such a name, or when the name only repeats the ID, the model has no version.
+10. Grok 4.20 is 4.2. xAI released it between 4.1 and 4.3.
+11. A name with `latest`, `default` or `auto`, or without a version, has no family.
 
 Compare versions number by number, with missing parts as zero: 5.10 is above 5.9.
 For equal versions, an undated model wins, then the newest snapshot. The plugin moves

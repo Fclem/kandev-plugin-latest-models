@@ -71,7 +71,8 @@ refused is shown in red with the reason.
 
 Two models belong together when only the version differs. Provider, size, tier,
 `preview`, `free`, effort and `[1m]` must be the same. A model without a recognizable
-version, or named `latest`, `default` or `auto`, cannot be followed. The rules are in
+version, or named `latest`, `default` or `auto`, cannot be followed. An ID such as
+`gpt-56-luna` can be followed only if its name shows that 56 means 5.6. The rules are in
 `server/internal/family`, with a table of examples in its test.
 
 ## Permissions
