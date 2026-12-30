@@ -110,7 +110,10 @@ chose this scope on 2026-12-23 in place of the original alias request.
   account since then, and the new account uses the same ID for another version, the
   profile can move to an older one. Version 0.1.0 does the same.
 - A Start model whose ID has no version is followed only if a model list had its display
-  name with a version. If the agent drops that model later, the last known name counts.
+  name with a version. If the agent drops that model later, the known name counts. Once
+  Kandev has given the plugin a list, a session can add a missing name but not change a
+  known one. So if the provider renames a model to a higher version while the switch is
+  off and then drops it, the plugin can take a version in between for an upgrade.
 - When a version is only in a display name, the plugin compares the names it has just
   read. If the user changes the profile's account but not its model between that read and
   the change, and the new account uses the same ID for another version, the profile can

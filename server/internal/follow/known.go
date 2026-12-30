@@ -34,18 +34,18 @@ type knownList struct {
 	// because a session keeps the account it started with.
 	read   bool
 	models []family.Model
-	// gone has the models that earlier lists had, if the version needs their name.
+	// gone has the models that only other lists had, if the version needs their name.
 	gone []family.Model
 }
 
-// after returns the list with what the previous list knows about missing models. It
-// covers every model, because the user can select any of them at any time.
-func (k knownList) after(previous knownList) knownList {
-	seen := make(map[string]bool, len(k.models))
-	for _, m := range k.models {
+// with returns the list with what another list knows about missing models. It covers
+// every model, because the user can select any of them at any time.
+func (k knownList) with(other knownList) knownList {
+	seen := make(map[string]bool, len(k.models)+len(k.gone))
+	for _, m := range slices.Concat(k.models, k.gone) {
 		seen[m.ID] = true
 	}
-	for _, m := range slices.Concat(previous.models, previous.gone) {
+	for _, m := range slices.Concat(other.models, other.gone) {
 		if !seen[m.ID] && family.NameMatters(m) {
 			seen[m.ID] = true
 			k.gone = append(k.gone, m)
@@ -109,7 +109,8 @@ func (e *Engine) join(ctx context.Context, sessionID string, update func(*sessio
 	return &Report{ProfileID: s.profileID, Models: s.models}, nil
 }
 
-// saveReport stores a session's list unless the known list is the profile's own.
+// saveReport stores a session's list. If the known list is the profile's own, the
+// session only adds the names of models that are missing there.
 func (e *Engine) saveReport(ctx context.Context, s session) error {
 	host, err := e.connected()
 	if err != nil {
@@ -118,10 +119,19 @@ func (e *Engine) saveReport(ctx context.Context, s session) error {
 	e.known.Lock()
 	defer e.known.Unlock()
 	known, err := loadKnown(ctx, host, s.profileID)
-	if err != nil || known.read {
+	if err != nil {
 		return err
 	}
-	return saveKnown(ctx, host, s.profileID, knownList{at: s.at, models: s.models}.after(known))
+	list := knownList{at: s.at, models: s.models}
+	if known.read {
+		list = known.with(list)
+		if len(list.gone) == len(known.gone) {
+			return nil
+		}
+	} else {
+		list = list.with(known)
+	}
+	return saveKnown(ctx, host, s.profileID, list)
 }
 
 // readModels asks Kandev which models the profile offers.
@@ -149,7 +159,7 @@ func (e *Engine) saveRead(ctx context.Context, host pluginsdk.Host, profileID st
 	if err != nil {
 		return list, err
 	}
-	list = list.after(known)
+	list = list.with(known)
 	return list, saveKnown(ctx, host, profileID, list)
 }
 

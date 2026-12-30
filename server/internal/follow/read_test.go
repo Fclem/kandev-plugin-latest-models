@@ -333,6 +333,32 @@ func TestAKandevWithoutTheReadKeepsAWithdrawnModelsVersion(t *testing.T) {
 	require.Empty(t, host.writes)
 }
 
+func TestAReportNamesAModelThatNoReadHad(t *testing.T) {
+	reported := family.Model{ID: "p/deepseek-flash", Name: "DeepSeek V4.1 Flash"}
+	next := family.Model{ID: "p/deepseek-v4.2-flash", Name: "DeepSeek V4.2 Flash"}
+	e, host := setup(t, opus55.ID)
+	host.offer(opus55)
+	turnOn(t, e, "p")
+	_, err := e.SetSwitch(t.Context(), "p", false, true)
+	require.NoError(t, err)
+
+	host.setModel("p", reported.ID)
+	reportModels(t, e, "p", opus57, reported)
+	// Later names replace neither the read nor the first name.
+	reportModels(t, e, "p", family.Model{ID: opus55.ID, Name: "Other"}, family.Model{ID: reported.ID, Name: "DeepSeek V9 Flash"})
+	known, err := loadKnown(t.Context(), host, "p")
+	require.NoError(t, err)
+	require.True(t, known.read)
+	require.Equal(t, []family.Model{opus55}, known.models, "a report adds no model to choose from")
+	require.Equal(t, []family.Model{reported}, known.gone)
+
+	host.offer(next)
+	turnOn(t, e, "p")
+	New(e.host, e.now).checkAll(t.Context())
+	require.Equal(t, next, row(t, e, "p").Model)
+	require.Len(t, host.writes, 1)
+}
+
 func TestWaitingReportsShareOneCheck(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		e, host := liveSetup(t)
