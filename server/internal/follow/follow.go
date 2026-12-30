@@ -419,15 +419,24 @@ func newer(models []family.Model, current string) (string, bool) {
 }
 
 // reportsNewer tells whether any report can have a higher version than current.
-// Sessions can name the same model differently, so every name counts.
+// Sessions can name the same model differently, so every name counts. The ID alone
+// counts only if no report has the model, because a name can be more exact.
 func reportsNewer(reported []family.Model, current string) bool {
-	if _, higher := newerThan(reported, family.Model{ID: current}); higher {
-		return true
+	found := false
+	for _, m := range reported {
+		if m.ID != current {
+			continue
+		}
+		found = true
+		if _, higher := newerThan(reported, m); higher {
+			return true
+		}
 	}
-	return slices.ContainsFunc(reported, func(m family.Model) bool {
-		_, higher := newerThan(reported, m)
-		return m.ID == current && higher
-	})
+	if found {
+		return false
+	}
+	_, higher := newerThan(reported, family.Model{ID: current})
+	return higher
 }
 
 func newerThan(models []family.Model, current family.Model) (string, bool) {

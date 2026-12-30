@@ -240,6 +240,22 @@ func TestOnlyAReportWithAHigherVersionStartsARead(t *testing.T) {
 	require.Nil(t, row(t, e, "p").Failure)
 }
 
+func TestAReportOfTheSameModelStartsNoRead(t *testing.T) {
+	// The name is more exact than the ID, so the ID alone looks like an older version.
+	current := family.Model{ID: "opencode/hy4-flash-free", Name: "Hy4.1 flash Free"}
+	e, host := setup(t, current.ID)
+	host.offer(current)
+	turnOn(t, e, "p")
+	before := host.readCount()
+	require.NoError(t, check(t, e, Cause{Reported: []family.Model{current}}))
+	require.Equal(t, before, host.readCount())
+
+	// Without the Start model in the report, its ID has to do.
+	next := family.Model{ID: "opencode/hy5-flash-free", Name: "Hy5 flash Free"}
+	require.NoError(t, check(t, e, Cause{Reported: []family.Model{next}}))
+	require.Equal(t, before+1, host.readCount())
+}
+
 func TestWaitingReportsShareOneCheck(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		e, host := liveSetup(t)
