@@ -244,6 +244,22 @@ func TestCheckKeepsTheNewerReleaseAndLeavesTheOlderOne(t *testing.T) {
 	}
 }
 
+func TestCheckKeepsTheTierThatOnlyTheNameShows(t *testing.T) {
+	k3 := family.Model{ID: "amazon-bedrock/us.moonshotai.kimi-k3", Name: "Kimi K3 (US)"}
+	pro := family.Model{ID: "amazon-bedrock/us.moonshotai.kimi-k3.1", Name: "Kimi K3.1 Pro Highspeed (US)"}
+	k32 := family.Model{ID: "amazon-bedrock/us.moonshotai.kimi-k3.2", Name: "Kimi K3.2 (US)"}
+	e, host := setup(t, k3.ID)
+	require.NoError(t, e.SetSwitch(t.Context(), "p", true))
+	reportModels(t, e, "p", k3, pro)
+	require.NoError(t, e.Check(t.Context(), "p"))
+	require.Empty(t, host.writes)
+	require.Equal(t, &k3, row(t, e, "p").Latest)
+
+	reportModels(t, e, "p", k3, pro, k32)
+	require.NoError(t, e.Check(t.Context(), "p"))
+	require.Equal(t, k32, row(t, e, "p").Model)
+}
+
 func TestCheckKeepsAModelWhoseNameIsMoreExactThanItsID(t *testing.T) {
 	december := family.Model{ID: "aimlapi/deepseek/deepseek-v4-flash", Name: "DeepSeek V4.1 Flash 1214"}
 	september := family.Model{ID: "aimlapi/deepseek/deepseek-v4.1-flash", Name: "DeepSeek V4.1 Flash"}

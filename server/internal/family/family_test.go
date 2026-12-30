@@ -126,6 +126,31 @@ func TestNewestIsNotAnOlderRelease(t *testing.T) {
 	}
 }
 
+// The models and names are from provider catalogs.
+func TestATierThatOnlyTheNameHasSeparatesFamilies(t *testing.T) {
+	for _, tc := range []struct {
+		current, offered Model
+		same             bool
+	}{
+		{Model{"b/us.moonshotai.kimi-k3", "Kimi K3 (US)"}, Model{"b/us.moonshotai.kimi-k3.1", "Kimi K3.1 Pro Highspeed (US)"}, false},
+		{Model{"b/us.moonshotai.kimi-k3", ""}, Model{"b/us.moonshotai.kimi-k3.1", "Kimi K3.1 Pro Highspeed (US)"}, false},
+		{Model{"morph/morph-kimik3", "Kimi K3"}, Model{"morph/morph-kimik31", "Kimi K3.1 Pro"}, false},
+		{Model{"p/kimi-k3", "Kimi K3 (Pro)"}, Model{"p/kimi-k3.1", "Kimi K3.1 [pro]"}, true},
+		{Model{"s/glm-5.2-fast", "GLM-5.2 Turbo (SCX.ai)"}, Model{"s/glm-5.3-fast", "GLM 5.3 Fast (SCX.ai)"}, true},
+		{Model{"d/gemini-3-flash", "Gemini 3 Flash Preview"}, Model{"d/gemini-3-8-flash", "Gemini 3.8 Flash"}, true},
+		{Model{"o/hy4-flash", "Tencent: Hy4 flash"}, Model{"o/hy4.1-flash", "Tencent: Hy4.1 flash (new)"}, true},
+		{Model{"x-pro/glm-5", "x-pro/glm-5"}, Model{"x-pro/glm-6", "GLM 6"}, true},
+	} {
+		current, ok := Parse(tc.current)
+		require.True(t, ok, tc)
+		_, latest, ok := Newest([]Model{tc.offered}, current.Key)
+		require.Equal(t, tc.same, ok, tc)
+		if ok {
+			require.True(t, latest.Newer(current), tc)
+		}
+	}
+}
+
 func TestNameRefinesTheVersionInTheID(t *testing.T) {
 	refined, ok := Parse(Model{ID: "p/deepseek-v4-flash", Name: "DeepSeek V4.1 Flash 1214"})
 	require.True(t, ok)
