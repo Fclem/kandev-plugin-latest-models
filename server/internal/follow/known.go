@@ -34,20 +34,19 @@ type knownList struct {
 	// because a session keeps the account it started with.
 	read   bool
 	models []family.Model
-	// names has what other lists called the models that this list lacks or gives no
-	// name, if the family or version needs the name. One model can have several names.
+	// names has every other name that any list gave a model. It stays, because the user
+	// can select any model at any time, also one that is no longer offered.
 	names []family.Model
 }
 
-// keep adds the names that others have and this list lacks. It covers every model,
-// because the user can select any of them at any time.
+// keep adds the names that others have and this list lacks.
 func (k knownList) keep(others []family.Model) knownList {
 	seen := make(map[family.Model]bool, len(k.models)+len(k.names))
 	for _, m := range slices.Concat(k.models, k.names) {
 		seen[m] = true
 	}
 	for _, m := range others {
-		if !seen[m] && family.NameMatters(m) {
+		if !seen[m] && family.Named(m) {
 			seen[m] = true
 			k.names = append(k.names, m)
 		}
@@ -55,15 +54,9 @@ func (k knownList) keep(others []family.Model) knownList {
 	return k
 }
 
-// after returns the list that replaces an earlier one, with the names it still needs.
+// after returns the list that replaces an earlier one, with the names known so far.
 func (k knownList) after(earlier knownList) knownList {
-	named := make(map[string]bool, len(k.models))
-	for _, m := range k.models {
-		if family.Named(m) {
-			named[m.ID] = true
-		}
-	}
-	return k.keep(slices.DeleteFunc(slices.Concat(earlier.models, earlier.names), func(m family.Model) bool { return named[m.ID] }))
+	return k.keep(slices.Concat(earlier.models, earlier.names))
 }
 
 // readings returns every way to read a model of the list. Its own name is enough.
@@ -74,13 +67,24 @@ func (k knownList) readings(m family.Model) []family.Model {
 	return append([]family.Model{m}, k.kept(m.ID)...)
 }
 
-func (k knownList) kept(id string) (out []family.Model) {
+// kept returns the kept names of a model. Names without a version count only if there
+// is no other, because a provider can call a model "latest" for some time.
+func (k knownList) kept(id string) []family.Model {
+	var versioned, others []family.Model
 	for _, m := range k.names {
-		if m.ID == id {
-			out = append(out, m)
+		if m.ID != id {
+			continue
+		}
+		if _, ok := family.Parse(m); ok {
+			versioned = append(versioned, m)
+		} else {
+			others = append(others, m)
 		}
 	}
-	return out
+	if len(versioned) > 0 {
+		return versioned
+	}
+	return others
 }
 
 // start returns every way to read the Start model, which the list can lack.
@@ -98,7 +102,8 @@ func (k knownList) start(id string) []family.Model {
 
 // newer returns the newest model of the list that is a higher version of the same
 // family in every reading. A kept name can be from an account that the profile no
-// longer uses, so it can prevent a change but never cause one.
+// longer uses, so it can prevent a change but never cause one. A Start model whose
+// version only names can tell therefore needs a new version that has a name.
 func (k knownList) newer(start []family.Model) (string, bool) {
 	current := make([]family.Parsed, len(start))
 	for i, m := range start {
@@ -108,7 +113,11 @@ func (k knownList) newer(start []family.Model) (string, bool) {
 		}
 		current[i] = parsed
 	}
+	_, versioned := family.Parse(family.Model{ID: start[0].ID})
 	higher := slices.DeleteFunc(slices.Clone(k.models), func(m family.Model) bool {
+		if !versioned && !family.Named(m) {
+			return true
+		}
 		for _, reading := range k.readings(m) {
 			parsed, ok := family.Parse(reading)
 			for _, c := range current {

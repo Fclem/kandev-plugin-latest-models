@@ -161,22 +161,12 @@ func TestNameRefinesTheVersionInTheID(t *testing.T) {
 	require.False(t, refined.Newer(exact))
 }
 
-func TestNameMatters(t *testing.T) {
-	for _, tc := range []struct {
-		id, name string
-		want     bool
-	}{
-		{"p/deepseek-v4-flash", "DeepSeek V4.1 Flash", true},
-		{"p/deepseek-flash", "DeepSeek V4.1 Flash", true},
-		{"p/gpt-56-luna", "GPT-5.6 Luna", true},
-		{"p/opus-5-6", "Opus 5.6 (latest)", true},
-		{"p/kimi-k3.1", "Kimi K3.1 Pro Highspeed", true},
-		{"p/kimi-k3.1", "p/kimi-k3.1", false},
-		{"p/opus-5-6", "Opus 5.6", false},
-		{"p/opus-5-6", "", false},
-		{"p/opus", "Opus", false},
+func TestNamed(t *testing.T) {
+	for name, want := range map[string]bool{
+		"Opus 5.6": true, "opus": true, "x-opus-5-6": true,
+		"": false, "a/b/Opus-5-6[1m]": false, "b/opus-5-6[1m]": false, "opus-5-6[1m]": false, "opus-5-6": false,
 	} {
-		require.Equal(t, tc.want, NameMatters(Model{ID: tc.id, Name: tc.name}), tc)
+		require.Equal(t, want, Named(Model{ID: "a/b/opus-5-6[1m]", Name: name}), name)
 	}
 }
 

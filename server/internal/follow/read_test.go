@@ -351,7 +351,7 @@ func TestAReportNamesAModelThatNoReadHad(t *testing.T) {
 	require.NoError(t, err)
 	require.True(t, known.read)
 	require.Equal(t, []family.Model{opus55}, known.models, "a report adds no model to choose from")
-	require.Equal(t, []family.Model{reported, renamed}, known.names)
+	require.Equal(t, []family.Model{opus57, reported, renamed}, known.names)
 
 	host.offer(between)
 	turnOn(t, e, "p")
@@ -432,6 +432,54 @@ func TestAKnownNameNeverArguesForAChange(t *testing.T) {
 			turnOn(t, e, "p")
 			New(e.host, e.now).checkAll(t.Context())
 			require.Empty(t, host.writes)
+		})
+	}
+}
+
+func TestAWithdrawnModelIsReadByEveryNameItHad(t *testing.T) {
+	named := func(id string, names ...string) (out []family.Model) {
+		for _, name := range names {
+			out = append(out, family.Model{ID: id, Name: name})
+		}
+		return out
+	}
+	kimi := "b/us.moonshotai.kimi-k3"
+	kimiPro := family.Model{ID: "b/us.moonshotai.kimi-k3.1", Name: "Kimi K3.1 Pro Highspeed (US)"}
+	flash4 := family.Model{ID: "a/flash-4", Name: "Flash 4"}
+	flash4ID := family.Model{ID: flash4.ID, Name: flash4.ID}
+	for name, tc := range map[string]struct {
+		reads   []family.Model // one read for each name of the Start model
+		session []family.Model // an old session's report after the reads
+		left    family.Model
+		moves   bool
+	}{
+		"another tier from an old session":  {named(kimi, "Kimi K3 (US)"), named(kimi, "Kimi K3 Pro Highspeed (US)"), kimiPro, false},
+		"the tier of the new version":       {named(kimi, "Kimi K3 Pro Highspeed (US)"), nil, kimiPro, true},
+		"an older name of another account":  {named("a/flash", "Flash 5", "Flash 3", "a/flash"), nil, flash4, false},
+		"a new version without a name":      {named("a/flash", "Flash 3", "a/flash"), nil, flash4ID, false},
+		"a new version with a name":         {named("a/flash", "Flash 3", "a/flash"), nil, flash4, true},
+		"a name that was the latest before": {named(opus55.ID, "Opus 5.5 (latest)", opus55.Name), nil, opus57, true},
+		"only a moving name":                {named(opus55.ID, "Opus 5.5 (latest)"), nil, opus57, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			start := tc.reads[0].ID
+			e, host := setup(t, start)
+			turnOn(t, e, "p")
+			for _, m := range tc.reads {
+				host.offer(m)
+				e.checkAll(t.Context())
+			}
+			if tc.session != nil {
+				reportModels(t, e, "p", tc.session...)
+			}
+			require.Empty(t, host.writes)
+			host.offer(tc.left)
+			New(e.host, e.now).checkAll(t.Context())
+			want := start
+			if tc.moves {
+				want = tc.left.ID
+			}
+			require.Equal(t, want, row(t, e, "p").Model.ID)
 		})
 	}
 }
