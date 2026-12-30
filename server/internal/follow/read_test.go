@@ -292,6 +292,47 @@ func TestAWithdrawnModelKeepsItsVersion(t *testing.T) {
 	require.Equal(t, "p/deepseek-v4.1-flash:free", row(t, restarted, "p").Model.ID)
 }
 
+func TestAWithdrawnModelThatTheUserSavesDuringACheckKeepsItsVersion(t *testing.T) {
+	december := family.Model{ID: "p/deepseek-v4-flash", Name: "DeepSeek V4.1 Flash 1214"}
+	september := family.Model{ID: "p/deepseek-v4.1-flash", Name: "DeepSeek V4.1 Flash"}
+	for _, moment := range []string{"before the read", "before the change"} {
+		t.Run(moment, func(t *testing.T) {
+			e, host := setup(t, opus55.ID)
+			host.offer(opus55, december, september)
+			turnOn(t, e, "p")
+			save := func() { host.setModel("p", december.ID) }
+			host.offer(opus55, opus57, september)
+			if moment == "before the read" {
+				host.onRead = func(context.Context) ([]family.Model, error) {
+					save()
+					return []family.Model{opus55, opus57, september}, nil
+				}
+			} else {
+				host.onReplace = func(context.Context) error {
+					host.onReplace = nil
+					save()
+					return nil
+				}
+			}
+			e.checkAll(t.Context())
+			require.Empty(t, host.writes)
+			require.Equal(t, december, row(t, e, "p").Model)
+		})
+	}
+}
+
+func TestAKandevWithoutTheReadKeepsAWithdrawnModelsVersion(t *testing.T) {
+	december := family.Model{ID: "p/deepseek-v4-flash", Name: "DeepSeek V4.1 Flash 1214"}
+	september := family.Model{ID: "p/deepseek-v4.1-flash", Name: "DeepSeek V4.1 Flash"}
+	e, host := setup(t, december.ID)
+	turnOn(t, e, "p")
+	for _, models := range [][]family.Model{{december, september}, {september}, {september}} {
+		reportModels(t, e, "p", models...)
+		require.NoError(t, check(t, e, Cause{Reported: models}))
+	}
+	require.Empty(t, host.writes)
+}
+
 func TestWaitingReportsShareOneCheck(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		e, host := liveSetup(t)

@@ -70,6 +70,13 @@ func Parse(m Model) (parsed Parsed, ok bool) {
 	}, true
 }
 
+// NameMatters reports whether the version of a model cannot be told from its ID alone.
+func NameMatters(m Model) bool {
+	named, ok := Parse(m)
+	bare, bareOK := Parse(Model{ID: m.ID})
+	return ok != bareOK || named.Newer(bare) || bare.Newer(named)
+}
+
 // combine returns the version that an ID and a display name give together, or nil
 // when they leave it open. The ID counts, except where the name is more exact: an ID
 // can shorten 4.1 to 4, or write 5.6 as 56. A lone two-digit number is therefore a

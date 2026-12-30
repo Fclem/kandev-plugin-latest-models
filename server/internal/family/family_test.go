@@ -136,6 +136,23 @@ func TestNameRefinesTheVersionInTheID(t *testing.T) {
 	require.False(t, refined.Newer(exact))
 }
 
+func TestNameMatters(t *testing.T) {
+	for _, tc := range []struct {
+		id, name string
+		want     bool
+	}{
+		{"p/deepseek-v4-flash", "DeepSeek V4.1 Flash", true},
+		{"p/deepseek-flash", "DeepSeek V4.1 Flash", true},
+		{"p/gpt-56-luna", "GPT-5.6 Luna", true},
+		{"p/opus-5-6", "Opus 5.6 (latest)", true},
+		{"p/opus-5-6", "Opus 5.6", false},
+		{"p/opus-5-6", "", false},
+		{"p/opus", "Opus", false},
+	} {
+		require.Equal(t, tc.want, NameMatters(Model{ID: tc.id, Name: tc.name}), tc)
+	}
+}
+
 func TestParseRefusesAnUnexplainedTwoDigitVersion(t *testing.T) {
 	for _, name := range []string{"", "gpt-56-luna", "p/gpt-56-luna", "Luna", "GPT-7 Luna"} {
 		_, ok := Parse(Model{ID: "p/gpt-56-luna", Name: name})

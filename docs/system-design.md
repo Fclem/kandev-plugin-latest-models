@@ -147,7 +147,7 @@ Host state, scope `instance`:
 | Key | Value |
 | --- | --- |
 | `switch/<profile_id>` | Present while the switch is on |
-| `models/<profile_id>` | `{ "at", "read", "models": [{ "id", "name" }], "last" }`. `at` is the report time or Kandev's discovery time. `read` is true for a list from a read. `last` is the Start model with its last known name, if the read no longer has it |
+| `models/<profile_id>` | `{ "at", "read", "models": [{ "id", "name" }], "gone" }`. `at` is the report time or Kandev's discovery time. `read` is true for a list from a read. `gone` has the models that earlier lists had, if their version cannot be told from the ID alone |
 | `change/<profile_id>` | `{ "from", "to", "at" }` of the last change |
 
 Each key has one writer, because Host state has no transactions. `models/` is written
@@ -157,6 +157,9 @@ A read always replaces the known list. A report replaces only an earlier report.
 times are compared. After a change to an older Kandev, `Unimplemented` deletes a list
 from a read, so that reports are stored again. Until a check gets that answer, reports
 are ignored there. The next session's report then moves the profile.
+
+`gone` does not depend on the Start model, because the user can select any model at any
+time, also one that is no longer offered. A model leaves `gone` when a list has it again.
 
 No expected model and no pending write are stored. The switch and the profile's real
 Start model are the whole truth, so a restart needs no recovery.
@@ -213,8 +216,7 @@ Turning the switch off stops the profile's checks before it changes any state:
 If the profile is missing in step 2, a check without a report still reads its models.
 Only `NotFound` from that read removes stored data. In every other case the check fails
 and keeps the switch, because the profile list comes in pages and a profile can move
-between them. It does not store the models it read, because the last known name depends
-on the Start model. On a Kandev without the read, the records of a deleted profile stay. They are never shown and cause no agent start.
+between them. On a Kandev without the read, the records of a deleted profile stay. They are never shown and cause no agent start.
 
 Repeating a check is safe: after a success, step 5 finds nothing higher.
 
