@@ -338,10 +338,8 @@ func (e *Engine) attempt(ctx context.Context, host pluginsdk.Host, profileID str
 	if missing != nil && (cause.Reported != nil || !errors.Is(missing, ErrProfileNotFound)) {
 		return skipped, false, missing
 	}
-	if cause.Reported != nil {
-		if _, higher := newer(cause.Reported, profile.Model); !higher {
-			return skipped, false, nil
-		}
+	if cause.Reported != nil && !reportsNewer(cause.Reported, profile.Model) {
+		return skipped, false, nil
 	}
 	if err := ctx.Err(); err != nil {
 		return skipped, false, err // the switch was turned off, or the time is over
@@ -417,7 +415,23 @@ func (e *Engine) replace(ctx context.Context, host pluginsdk.Host, profileID, fr
 
 // newer returns the newest version of current's family if it is higher.
 func newer(models []family.Model, current string) (string, bool) {
-	parsed, ok := family.Parse(describe(models, current))
+	return newerThan(models, describe(models, current))
+}
+
+// reportsNewer tells whether any report can have a higher version than current.
+// Sessions can name the same model differently, so every name counts.
+func reportsNewer(reported []family.Model, current string) bool {
+	if _, higher := newerThan(reported, family.Model{ID: current}); higher {
+		return true
+	}
+	return slices.ContainsFunc(reported, func(m family.Model) bool {
+		_, higher := newerThan(reported, m)
+		return m.ID == current && higher
+	})
+}
+
+func newerThan(models []family.Model, current family.Model) (string, bool) {
+	parsed, ok := family.Parse(current)
 	if !ok {
 		return "", false
 	}

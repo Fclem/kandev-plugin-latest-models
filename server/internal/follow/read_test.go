@@ -268,6 +268,31 @@ func TestWaitingReportsShareOneCheck(t *testing.T) {
 	})
 }
 
+func TestAWaitingCheckKeepsEveryReportedName(t *testing.T) {
+	// Sessions of different age name the same ID differently.
+	reports := [][]family.Model{{{ID: flash.ID, Name: "Flash"}}, {{ID: flash.ID, Name: "Flash 5"}}, {flash, flash5}}
+	for _, order := range [][]int{{0, 1, 2}, {1, 0, 2}, {2, 1, 0}} {
+		synctest.Test(t, func(t *testing.T) {
+			e, host := liveSetup(t)
+			host.setModel("p", flash.ID)
+			turnOn(t, e, "p")
+			reportModels(t, e, "other", opus55, opus57)
+			release := make(chan struct{})
+			host.onReplace = func(context.Context) error { <-release; return nil }
+			_, err := e.SetSwitch(t.Context(), "other", true, true)
+			require.NoError(t, err)
+			synctest.Wait()
+			for _, i := range order {
+				e.CheckReport(&Report{ProfileID: "p", Models: reports[i]})
+			}
+			reportModels(t, e, "p", reports[2]...)
+			close(release)
+			synctest.Wait()
+			require.Equal(t, flash5.ID, row(t, e, "p").Model.ID)
+		})
+	}
+}
+
 func TestAnOffProfileIsNotRead(t *testing.T) {
 	e, host := setup(t, opus55.ID)
 	host.offer(opus55, opus57)

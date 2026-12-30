@@ -177,7 +177,8 @@ causes a conflict. It is never compared with a list from the earlier settings, i
 name can stand for another version.
 
 At most one check per profile waits because of reports. It takes the models of all reports
-that arrive until its turn comes, so that repeated reports cannot fill the queue.
+that arrive until its turn comes, so that repeated reports cannot fill the queue. Sessions
+can name the same ID differently, so step 3 tries every reported name of the Start model.
 
 Switch changes of one profile run one after the other, from looking at the profile to
 saving or deleting the switch. They do not wait for a check. Turning the switch on right
