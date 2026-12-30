@@ -340,8 +340,8 @@ func (e *Engine) attempt(ctx context.Context, host pluginsdk.Host, profileID str
 	}
 	if cause.Reported != nil {
 		known, err := loadKnown(ctx, host, profileID)
-		reported := knownList{models: cause.Reported}.with(known).models
-		if err != nil || !reportsNewer(reported, known.describe(profile.Model)) {
+		reported := knownList{models: cause.Reported}.after(known)
+		if err != nil || !reportsNewer(reported, known, profile.Model) {
 			return skipped, false, err
 		}
 	}
@@ -369,7 +369,7 @@ func (e *Engine) attempt(ctx context.Context, host pluginsdk.Host, profileID str
 	if err != nil {
 		return checked, false, err
 	}
-	target, higher := newer(list.models, list.describe(profile.Model))
+	target, higher := list.newer(list.start(profile.Model))
 	if !higher {
 		return checked, false, nil
 	}
@@ -417,38 +417,25 @@ func (e *Engine) replace(ctx context.Context, host pluginsdk.Host, profileID, fr
 	return got.Outcome == pluginsdk.ProfileModelConflict, nil
 }
 
-// reportsNewer tells whether any report can have a higher version than current.
-// Sessions can name the same model differently, so every name counts. The known
-// name counts only if no report has the model.
-func reportsNewer(reported []family.Model, current family.Model) bool {
+// reportsNewer tells whether any report can have a higher version than the Start model.
+// Sessions can name the same model differently, so every name counts. The known names
+// count only if no report has the model.
+func reportsNewer(reported, known knownList, id string) bool {
 	found := false
-	for _, m := range reported {
-		if m.ID != current.ID {
+	for _, m := range reported.models {
+		if m.ID != id {
 			continue
 		}
 		found = true
-		if _, higher := newer(reported, m); higher {
+		if _, higher := reported.newer(reported.readings(m)); higher {
 			return true
 		}
 	}
 	if found {
 		return false
 	}
-	_, higher := newer(reported, current)
+	_, higher := reported.newer(known.start(id))
 	return higher
-}
-
-// newer returns the newest version of current's family if it is higher.
-func newer(models []family.Model, current family.Model) (string, bool) {
-	parsed, ok := family.Parse(current)
-	if !ok {
-		return "", false
-	}
-	best, bestParsed, ok := family.Newest(models, parsed.Key)
-	if !ok || !bestParsed.Newer(parsed) {
-		return "", false
-	}
-	return best.ID, true
 }
 
 // forget removes what is stored about a deleted profile. The switch goes last,

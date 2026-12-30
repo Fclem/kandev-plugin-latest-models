@@ -335,7 +335,9 @@ func TestAKandevWithoutTheReadKeepsAWithdrawnModelsVersion(t *testing.T) {
 
 func TestAReportNamesAModelThatNoReadHad(t *testing.T) {
 	reported := family.Model{ID: "p/deepseek-flash", Name: "DeepSeek V4.1 Flash"}
-	next := family.Model{ID: "p/deepseek-v4.2-flash", Name: "DeepSeek V4.2 Flash"}
+	renamed := family.Model{ID: reported.ID, Name: "DeepSeek V4.3 Flash"}
+	between := family.Model{ID: "p/deepseek-v4.2-flash", Name: "DeepSeek V4.2 Flash"}
+	next := family.Model{ID: "p/deepseek-v4.4-flash", Name: "DeepSeek V4.4 Flash"}
 	e, host := setup(t, opus55.ID)
 	host.offer(opus55)
 	turnOn(t, e, "p")
@@ -344,16 +346,17 @@ func TestAReportNamesAModelThatNoReadHad(t *testing.T) {
 
 	host.setModel("p", reported.ID)
 	reportModels(t, e, "p", opus57, reported)
-	// Later names replace neither the read nor the first name.
-	reportModels(t, e, "p", family.Model{ID: opus55.ID, Name: "Other"}, family.Model{ID: reported.ID, Name: "DeepSeek V9 Flash"})
+	reportModels(t, e, "p", opus57, renamed)
 	known, err := loadKnown(t.Context(), host, "p")
 	require.NoError(t, err)
 	require.True(t, known.read)
 	require.Equal(t, []family.Model{opus55}, known.models, "a report adds no model to choose from")
-	require.Equal(t, []family.Model{reported}, known.gone)
+	require.Equal(t, []family.Model{reported, renamed}, known.names)
 
-	host.offer(next)
+	host.offer(between)
 	turnOn(t, e, "p")
+	require.Empty(t, host.writes, "a new version is higher than every known name")
+	host.offer(between, next)
 	New(e.host, e.now).checkAll(t.Context())
 	require.Equal(t, next, row(t, e, "p").Model)
 	require.Len(t, host.writes, 1)
@@ -399,6 +402,36 @@ func TestAListWithoutNamesKeepsTheKnownNames(t *testing.T) {
 			host.offer(idOnly(december), next)
 			e.checkAll(t.Context())
 			require.Equal(t, next.ID, row(t, e, "p").Model.ID)
+		})
+	}
+}
+
+func TestAKnownNameNeverArguesForAChange(t *testing.T) {
+	flash := func(name string) family.Model { return family.Model{ID: "a/flash", Name: name} }
+	flash4 := family.Model{ID: "a/flash-4", Name: "Flash 4"}
+	idOnly := func(m family.Model) family.Model { return family.Model{ID: m.ID, Name: m.ID} }
+	for name, tc := range map[string]struct {
+		start        string
+		before, then []family.Model
+	}{
+		"as the new version":         {flash4.ID, []family.Model{flash("Flash 5")}, []family.Model{idOnly(flash("")), idOnly(flash4)}},
+		"as an old Start model":      {"a/flash", []family.Model{flash("Flash 3")}, []family.Model{idOnly(flash("")), idOnly(flash4)}},
+		"as a withdrawn new version": {flash4.ID, []family.Model{flash("Flash 5")}, []family.Model{idOnly(flash4)}},
+		"against a known tier": {
+			"a/kimi-k3", []family.Model{{ID: "a/kimi-k3.1", Name: "Kimi K3.1 Pro"}},
+			[]family.Model{{ID: "a/kimi-k3", Name: "a/kimi-k3"}, {ID: "a/kimi-k3.1", Name: "a/kimi-k3.1"}},
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			e, host := setup(t, opus55.ID)
+			host.offer(append(tc.before, opus55)...)
+			turnOn(t, e, "p")
+			turnOff(t, e, "p")
+			host.setModel("p", tc.start) // perhaps with another account
+			host.offer(tc.then...)
+			turnOn(t, e, "p")
+			New(e.host, e.now).checkAll(t.Context())
+			require.Empty(t, host.writes)
 		})
 	}
 }

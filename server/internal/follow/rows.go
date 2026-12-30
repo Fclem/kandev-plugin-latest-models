@@ -83,8 +83,9 @@ func (e *Engine) List(ctx context.Context) ([]Row, error) {
 	rows := make([]Row, 0, len(profiles))
 	for _, p := range profiles {
 		known := decodeKnown(state[modelsPrefix+p.ID])
+		readings := known.start(p.Model)
 		row := Row{
-			ID: p.ID, Agent: p.DisplayName, Name: p.Name, Model: known.describe(p.Model),
+			ID: p.ID, Agent: p.DisplayName, Name: p.Name, Model: readings[len(readings)-1],
 			SeenAt: known.at, RequireExact: p.RequireExactModel,
 			CanFollow: family.Followable(p.Model),
 		}

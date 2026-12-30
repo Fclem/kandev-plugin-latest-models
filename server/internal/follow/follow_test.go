@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"strconv"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -323,17 +324,21 @@ func TestCheckDecidesAgainAfterAConcurrentChange(t *testing.T) {
 }
 
 func TestAModelSavedDuringACheckIsJudgedByItsOwnAccount(t *testing.T) {
-	for _, during := range []string{"read", "change"} {
+	// The new account uses the same ID for an older version. Its list can lack names.
+	named := []family.Model{{ID: "a/flash", Name: "Flash 3"}, {ID: "a/flash-4"}}
+	idOnly := []family.Model{{ID: "a/flash", Name: "a/flash"}, {ID: "a/flash-4", Name: "a/flash-4"}}
+	for during, offered := range map[string][]family.Model{
+		"read": named, "change": named, "read without names": idOnly, "change without names": idOnly,
+	} {
 		t.Run(during, func(t *testing.T) {
 			e, host := setup(t, opus55.ID)
 			save := func() {
 				host.setModel("p", "a/flash-4")
-				// The new account uses the same ID for an older version.
-				host.offer(family.Model{ID: "a/flash", Name: "Flash 3"}, family.Model{ID: "a/flash-4"})
+				host.offer(offered...)
 			}
 			earlier := []family.Model{opus57, {ID: "a/flash", Name: "Flash 5"}}
 			host.offer(earlier...)
-			if during == "read" {
+			if strings.HasPrefix(during, "read") {
 				host.onRead = func(context.Context) ([]family.Model, error) { save(); return earlier, nil }
 			} else {
 				host.onReplace = func(context.Context) error { host.onReplace = nil; save(); return nil }

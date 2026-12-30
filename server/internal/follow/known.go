@@ -34,49 +34,93 @@ type knownList struct {
 	// because a session keeps the account it started with.
 	read   bool
 	models []family.Model
-	// gone has the models that only other lists had, if the family or version needs their name.
-	gone []family.Model
+	// names has what other lists called the models that this list lacks or gives no
+	// name, if the family or version needs the name. One model can have several names.
+	names []family.Model
 }
 
-// with returns the list with what another list knows about missing names and models. It
-// covers every model, because the user can select any of them at any time.
-func (k knownList) with(other knownList) knownList {
-	others := slices.Concat(other.models, other.gone)
-	names := make(map[string]string, len(others))
-	for _, m := range others {
-		if names[m.ID] == "" && family.Named(m) {
-			names[m.ID] = m.Name
-		}
-	}
-	k.models = slices.Clone(k.models)
-	for i, m := range k.models {
-		if name := names[m.ID]; name != "" && !family.Named(m) {
-			k.models[i].Name = name
-		}
-	}
-	seen := make(map[string]bool, len(k.models)+len(k.gone))
-	for _, m := range slices.Concat(k.models, k.gone) {
-		seen[m.ID] = true
+// keep adds the names that others have and this list lacks. It covers every model,
+// because the user can select any of them at any time.
+func (k knownList) keep(others []family.Model) knownList {
+	seen := make(map[family.Model]bool, len(k.models)+len(k.names))
+	for _, m := range slices.Concat(k.models, k.names) {
+		seen[m] = true
 	}
 	for _, m := range others {
-		if !seen[m.ID] && family.NameMatters(m) {
-			seen[m.ID] = true
-			k.gone = append(k.gone, m)
+		if !seen[m] && family.NameMatters(m) {
+			seen[m] = true
+			k.names = append(k.names, m)
 		}
 	}
 	return k
 }
 
-// describe adds the known name to a model ID.
-func (k knownList) describe(id string) family.Model {
-	for _, list := range [][]family.Model{k.models, k.gone} {
-		for _, m := range list {
-			if m.ID == id {
-				return m
-			}
+// after returns the list that replaces an earlier one, with the names it still needs.
+func (k knownList) after(earlier knownList) knownList {
+	named := make(map[string]bool, len(k.models))
+	for _, m := range k.models {
+		if family.Named(m) {
+			named[m.ID] = true
 		}
 	}
-	return family.Model{ID: id}
+	return k.keep(slices.DeleteFunc(slices.Concat(earlier.models, earlier.names), func(m family.Model) bool { return named[m.ID] }))
+}
+
+// readings returns every way to read a model of the list. Its own name is enough.
+func (k knownList) readings(m family.Model) []family.Model {
+	if family.Named(m) {
+		return []family.Model{m}
+	}
+	return append([]family.Model{m}, k.kept(m.ID)...)
+}
+
+func (k knownList) kept(id string) (out []family.Model) {
+	for _, m := range k.names {
+		if m.ID == id {
+			out = append(out, m)
+		}
+	}
+	return out
+}
+
+// start returns every way to read the Start model, which the list can lack.
+func (k knownList) start(id string) []family.Model {
+	for _, m := range k.models {
+		if m.ID == id {
+			return k.readings(m)
+		}
+	}
+	if kept := k.kept(id); len(kept) > 0 {
+		return kept
+	}
+	return []family.Model{{ID: id}}
+}
+
+// newer returns the newest model of the list that is a higher version of the same
+// family in every reading. A kept name can be from an account that the profile no
+// longer uses, so it can prevent a change but never cause one.
+func (k knownList) newer(start []family.Model) (string, bool) {
+	current := make([]family.Parsed, len(start))
+	for i, m := range start {
+		parsed, ok := family.Parse(m)
+		if !ok {
+			return "", false
+		}
+		current[i] = parsed
+	}
+	higher := slices.DeleteFunc(slices.Clone(k.models), func(m family.Model) bool {
+		for _, reading := range k.readings(m) {
+			parsed, ok := family.Parse(reading)
+			for _, c := range current {
+				if !ok || parsed.Key != c.Key || !parsed.Newer(c) {
+					return true
+				}
+			}
+		}
+		return false
+	})
+	best, _, ok := family.Newest(higher, current[0].Key)
+	return best.ID, ok
 }
 
 // SessionProfile records which profile a session uses. It returns the session's
@@ -123,7 +167,7 @@ func (e *Engine) join(ctx context.Context, sessionID string, update func(*sessio
 }
 
 // saveReport stores a session's list. If the known list is the profile's own, the
-// session only adds the names that are missing there.
+// session only adds names.
 func (e *Engine) saveReport(ctx context.Context, s session) error {
 	host, err := e.connected()
 	if err != nil {
@@ -135,15 +179,14 @@ func (e *Engine) saveReport(ctx context.Context, s session) error {
 	if err != nil {
 		return err
 	}
-	list := knownList{at: s.at, models: s.models}
 	if known.read {
-		list = known.with(list)
-		if len(list.gone) == len(known.gone) && slices.Equal(list.models, known.models) {
+		list := known.keep(s.models)
+		if len(list.names) == len(known.names) {
 			return nil
 		}
-	} else {
-		list = list.with(known)
+		return saveKnown(ctx, host, s.profileID, list)
 	}
+	list := knownList{at: s.at, models: s.models}.after(known)
 	return saveKnown(ctx, host, s.profileID, list)
 }
 
@@ -164,7 +207,7 @@ func readModels(ctx context.Context, host pluginsdk.Host, profileID string) (kno
 	return known, nil
 }
 
-// saveRead stores the profile's own list and returns it with the models that are gone.
+// saveRead stores the profile's own list and returns it with the names it needs.
 func (e *Engine) saveRead(ctx context.Context, host pluginsdk.Host, profileID string, list knownList) (knownList, error) {
 	e.known.Lock()
 	defer e.known.Unlock()
@@ -172,7 +215,7 @@ func (e *Engine) saveRead(ctx context.Context, host pluginsdk.Host, profileID st
 	if err != nil {
 		return list, err
 	}
-	list = list.with(known)
+	list = list.after(known)
 	return list, saveKnown(ctx, host, profileID, list)
 }
 
@@ -196,7 +239,7 @@ func loadKnown(ctx context.Context, host pluginsdk.Host, profileID string) (know
 
 func saveKnown(ctx context.Context, host pluginsdk.Host, profileID string, known knownList) error {
 	return host.SetState(ctx, stateScope, "", modelsPrefix+profileID, map[string]any{
-		"at": known.at, "read": known.read, "models": encodeModels(known.models), "gone": encodeModels(known.gone),
+		"at": known.at, "read": known.read, "models": encodeModels(known.models), "names": encodeModels(known.names),
 	})
 }
 
@@ -209,7 +252,7 @@ func encodeModels(models []family.Model) []any {
 }
 
 func decodeKnown(value map[string]any) knownList {
-	out := knownList{at: text(value, "at"), models: decodeModels(value["models"]), gone: decodeModels(value["gone"])}
+	out := knownList{at: text(value, "at"), models: decodeModels(value["models"]), names: decodeModels(value["names"])}
 	out.read, _ = value["read"].(bool)
 	return out
 }

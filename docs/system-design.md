@@ -152,25 +152,31 @@ Host state, scope `instance`:
 | Key | Value |
 | --- | --- |
 | `switch/<profile_id>` | Present while the switch is on |
-| `models/<profile_id>` | `{ "at", "read", "models": [{ "id", "name" }], "gone" }`. `at` is the report time or Kandev's discovery time. `read` is true for a list from a read. `gone` has the models that only other lists had, if their family or version cannot be told from the ID alone |
+| `models/<profile_id>` | `{ "at", "read", "models": [{ "id", "name" }], "names" }`. `at` is the report time or Kandev's discovery time. `read` is true for a list from a read. `names` has what other lists called the models that this list lacks or gives no name, if their family or version cannot be told from the ID alone. One model can have several names |
 | `change/<profile_id>` | `{ "from", "to", "at" }` of the last change |
 
 Each key has one writer, because Host state has no transactions. `models/` is written
 after an event and after a read. One lock covers looking at `read` and writing.
 
 A read always replaces the known list. A report replaces only an earlier report. After a
-read, a report only adds missing names, and to `gone` the models that are in neither
-list. No times are compared.
+read, a report only adds to `names`. No times are compared.
 
 A list can lack names: when OpenCode reports no models, Kandev uses the output of
-`opencode models`, which has only IDs. The names that are already known then stay.
+`opencode models`, which has only IDs. The names that are already known then stay in `names`.
 
 After a change to an older Kandev, `Unimplemented` deletes a list
 from a read, so that reports are stored again. Until a check gets that answer, reports
 add no models to choose from. The next session's report then moves the profile.
 
-`gone` does not depend on the Start model, because the user can select any model at any
-time, also one that is no longer offered. A model leaves `gone` when a list has it again.
+`names` does not depend on the Start model, because the user can select any model at any
+time, also one that is no longer offered. A model leaves `names` when a new list gives it
+a name.
+
+A kept name can be from an account that the profile no longer uses. It can therefore
+prevent a change but never cause one. Only the models of the current list are candidates.
+A candidate must be a higher version of the same family by the name in that list, or by
+the ID if it has no name there, and also by every kept name. The same holds for the Start
+model. If the list lacks the Start model, its kept names count, or its ID if it has none.
 
 No expected model and no pending write are stored. The switch and the profile's real
 Start model are the whole truth, so a restart needs no recovery.
