@@ -26,18 +26,16 @@ One Go process with a small settings card. Four parts:
 | Profile list with name and Start model | `AgentProfiles().List` | Released |
 | Which profile a session uses | Event `task_session.state_changed`, field `agent_profile_id` | Released, best effort |
 | Models of a running profile | Event `session_models.updated.*` | Released, best effort |
-| Models of a profile without a session | `AgentProfileModelLists().Get` | In a second API task. Optional |
-| Require exact model and profile kind | New fields on `AgentProfile` | In the API task |
-| Set the Start model only if it is unchanged | `AgentProfileModels().Replace` | In the API task |
+| Models of a profile without a session | `AgentProfileModelLists().Get` | Not released. Optional |
+| Require exact model and profile kind | Fields on `AgentProfile` | Released in Kandev 0.112.0 |
+| Set the Start model only if it is unchanged | `AgentProfileModels().Replace` | Released in Kandev 0.112.0 |
 
-Both API tasks are separate changes to Kandev that are not released. The write merges
-first, then the read. SDK 0.11.0 has neither call. Until an SDK with both calls is
-published, `third_party/pluginsdk` carries the unreleased SDK 0.12.0 with both.
+The published SDK 0.12.0 has the write but not the read. Until an SDK with both calls is
+published, `third_party/pluginsdk` carries an unreleased SDK with both.
 
-`min_kandev_version` must be at least the floor of that SDK, which is the Kandev release
-that published it. If the write is released first, a Kandev without the read keeps the
-first version of the plugin. The plugin handles a missing read all the same, because
-development builds of Kandev skip that check.
+`min_kandev_version` must be at least the floor of the SDK that has both calls. A Kandev
+without the read keeps the first version of the plugin. The plugin handles a missing read
+all the same, because development builds of Kandev skip that check.
 
 Actions need a scope, but the data is instance-wide. `access: admin` is the real gate.
 

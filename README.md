@@ -4,34 +4,76 @@ A Kandev plugin with one switch per agent profile. While a switch is on, the plu
 changes the profile's Start model to the newest version of its model, for example
 from Opus 5.5 to Opus 5.6.
 
-**Not installable on a released Kandev yet.** It needs the plugin API calls
-`ReplaceAgentProfileModel` and `ListAgentProfileModels`, which are still being added to
-Kandev.
+**This version is not released yet.** It needs the plugin API call
+`ListAgentProfileModels`, which no Kandev release has. Version 0.1.0 works on Kandev 0.112.0.
+
+Needs Kandev 0.112.0 or newer, on Linux or macOS (x64, arm64) or Windows (x64).
+
+## Install
+
+You need to be a Kandev administrator. Use one of these ways:
+
+- **Catalog:** open **Settings > Plugins > Browse** and look for "Latest Models". It is
+  there once the Kandev maintainers have listed it.
+- **URL:** open **Settings > Plugins**, select **Install plugin** and enter the address of
+  the `.tar.gz` file from the [latest release](https://github.com/Fclem/kandev-plugin-latest-models/releases/latest).
+- **File:** download that file and select it under **Install plugin > Upload file**.
+
+Kandev checks the files in the package before it installs them. To check the download
+yourself, put `checksums.txt` from the same release next to it:
+
+```sh
+sha256sum -c --ignore-missing checksums.txt    # Linux
+shasum -a 256 -c --ignore-missing checksums.txt    # macOS
+```
+
+`--ignore-missing` is needed because the list also names the files inside the package.
+
+## Set up
+
+There are no other settings than the switches, and all of them are off at first.
+
+1. Open **Settings > Plugins > Latest Models**. It lists the agent profiles that belong to
+   the whole instance. Dynamic profiles and profiles of one workspace are not included.
+2. Turn on the switch of each profile that should follow its model. A profile with
+   **Require exact model** asks for confirmation first.
+3. The plugin looks for the available models at once. You do not need to start a session.
+
+To check that it works, open the page again. The row now shows the newest version and when
+it was seen. After a change it also shows "Changed from ... to ...". A change that Kandev
+refused is shown in red with the reason.
 
 ## What to expect
-
-Open **Settings > Plugins > Latest Models** as an administrator.
 
 - The plugin looks for a new version when you turn the switch on, about once an hour,
   and when a session of the profile reports one. A profile that never ran moves too.
 - To look, Kandev starts the profile's agent for a moment, without a prompt. This
   happens only for profiles whose switch is on.
 - A session that starts before the new version is noticed uses the old one.
-- **Require exact model:** such a profile moves even if its agent no longer offers the
-  old version. An executor that does not offer the new one yet cannot start its sessions,
-  so the plugin asks before you turn this on.
-- Kandev cannot read the models of a profile whose secrets need a signed-in user or a
-  workspace. The page says so, and the profile keeps its model.
-- If Kandev's answer to a change is lost, the page says that the change is not confirmed
-  and shows the model that is saved.
-- Running and resumed sessions keep their model. So do fallback models and workflow
-  rules that name a model.
 - If you pick another model in Kandev, the plugin follows that one. If you pick an
   older version, it is moved up again. Turn the switch off to stay on it.
-- The profile's name does not change. "Opus 5.5" can run Opus 5.6.
+- Before a change, Kandev checks that the profile offers the new model. For that it can
+  start the agent once more.
+- If Kandev's answer to a change is lost, the page says that the change is not confirmed
+  and shows the model that is saved.
 - A new version can have another price, context size or options. The page shows the
   last change.
-- If you disable or remove the plugin, profiles keep the model they have.
+
+## Limits
+
+- Kandev reuses a model list for up to five minutes, so a brand-new version can be missed
+  at first. A later check finds it.
+- Kandev cannot read the models of a profile whose secrets need a signed-in user or a
+  workspace. The page says so, and the profile keeps its model.
+- **Require exact model:** such a profile moves even if its agent no longer offers the old
+  version.
+- Executors can offer different models. Where the new version is missing, a session uses
+  its fallback model, and a profile with **Require exact model** does not start.
+- Running and resumed sessions keep their model. So do fallback models and workflow
+  rules that name a model.
+- The profile's name does not change. "Opus 5.5" can run Opus 5.6.
+- The page is in English only.
+- Tested on Linux with a simulated agent. The macOS and Windows builds have not been run.
 
 ## Which models belong together
 
@@ -53,6 +95,18 @@ Neither can Claude's own aliases `opus`, `sonnet`, `haiku` and `fable`. The rule
 Kandev itself checks that the profile offers the new model and that nobody changed the
 model in between. The plugin has no token and makes no network calls.
 
+These permissions limit what a plugin can ask Kandev for. They are not a sandbox: like
+every Kandev plugin, it runs as a program with the rights of the Kandev server.
+
+## Disable or uninstall
+
+Both are in **Settings > Plugins**. Profiles keep the model they have now, and sessions
+start as before. To go back to an older version, change the profile's model by hand.
+
+- **Disable** stops all changes and keeps your switches. After you enable the plugin
+  again, it checks the profiles after about a minute.
+- **Uninstall** also deletes the switches, the reported models and the last changes.
+
 ## Development
 
 Needs Go 1.26 and Node 22.12 or newer.
@@ -63,16 +117,19 @@ make check-format vet test
 make verify-package-host KANDEV_TOOLING=/path/to/kandev/apps/backend
 ```
 
-`third_party/pluginsdk` is the unreleased SDK 0.12.0 with both new calls. When a published
-SDK has them:
+`third_party/pluginsdk` is an unreleased SDK with both new calls. The published SDK 0.12.0
+has only `ReplaceAgentProfileModel`. When a published SDK has both, remove `third_party/`
+and the `replace` in `go.mod`, and update the versions as follows.
 
-1. Remove `third_party/` and the `replace` in `go.mod`, and require that version.
-2. Use the same version of `@kdlbs/plugin-sdk`, and set `min_kandev_version`.
-3. Set the same version in the Makefile's `sdk-check`, and set `.kandev-tooling-ref` to
-   the commit of that Kandev release.
-4. Remove the "Not installable" note above.
-5. Run `make sdk-check` and `make verify-package`. Both fail until then.
+To use a newer SDK, set its version in `go.mod`, in `package.json` and in the Makefile's
+`sdk-check`. Set `min_kandev_version`, and set `.kandev-tooling-ref` to the commit of that
+Kandev release. Then run `make sdk-check` and `make verify-package`. Both fail until
+`third_party/` is gone.
 
-For the first release, push the tag `v0.1.0`. The manual release workflow always raises
-the version, so it would skip 0.1.0. Use it for later releases. The model read comes
-after 0.1.0, so its release is the next minor version.
+To release, run the `release` workflow on `main`. It raises the version, tags it and
+publishes the package. Pushing a tag such as `v0.1.0` publishes that version as it is, if
+it matches `manifest.yaml`.
+
+## License
+
+MIT, see [LICENSE](LICENSE).

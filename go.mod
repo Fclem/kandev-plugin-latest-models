@@ -3,7 +3,7 @@ module kandev-plugin-latest-models
 go 1.26.0
 
 require (
-	github.com/kdlbs/kandev/pluginsdk v0.10.0
+	github.com/kdlbs/kandev/pluginsdk v0.12.0
 	github.com/stretchr/testify v1.11.1
 	google.golang.org/grpc v1.83.2
 )
