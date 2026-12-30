@@ -1,6 +1,6 @@
 id: "kandev-plugin-latest-models"
 api_version: 2
-version: "0.1.0"
+version: "0.1.1"
 display_name: "Latest Models"
 description: "Keeps the agent profiles you choose on the newest version of their model. Changes the Start model of those profiles."
 author: "Fclem"

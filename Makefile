@@ -6,7 +6,7 @@
 
 # Keep equal to id and version in manifest.yaml.
 BIN := bin/kandev-plugin-latest-models
-VERSION := 0.1.0
+VERSION := 0.1.1
 STAGE := .build/stage
 PKG_OUT := $(notdir $(BIN))-$(VERSION).tar.gz
 
