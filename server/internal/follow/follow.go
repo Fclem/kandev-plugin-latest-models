@@ -369,21 +369,25 @@ func (e *Engine) attempt(ctx context.Context, host pluginsdk.Host, profileID str
 	if err != nil {
 		return checked, false, err
 	}
-	target, higher := list.newer(list.start(profile.Model))
-	if !higher {
+	if _, higher := list.newer(list.start(profile.Model)); !higher {
 		return checked, false, nil
 	}
-	conflict, err = e.replace(ctx, host, profileID, profile.Model, target)
+	conflict, err = e.replace(ctx, host, profileID, profile.Model)
 	return checked, conflict, err
 }
 
-// replace sends one change and records its success. A conflict means that the
-// profile has another model than from. Kandev may save the model
+// replace sends one change and records its success. It takes the new model from the
+// stored list, because a session can report names during the check. A conflict means
+// that the profile has another model than from. Kandev may save the model
 // before its answer gets lost, so nothing cancels a change that is being sent.
-func (e *Engine) replace(ctx context.Context, host pluginsdk.Host, profileID, from, to string) (conflict bool, err error) {
+func (e *Engine) replace(ctx context.Context, host pluginsdk.Host, profileID, from string) (conflict bool, err error) {
 	writer, ok := pluginsdk.AgentProfileModels(host)
 	if !ok {
 		return false, status.Error(codes.Unimplemented, "agent profile model writes are not available")
+	}
+	to, higher, err := e.newest(ctx, host, profileID, from)
+	if err != nil || !higher {
+		return false, err
 	}
 	if err := ctx.Err(); err != nil {
 		return false, err // the last moment at which turning off stops the change

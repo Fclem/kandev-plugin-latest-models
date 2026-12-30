@@ -3,6 +3,7 @@ package follow
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"testing/synctest"
@@ -433,6 +434,48 @@ func TestAKnownNameNeverArguesForAChange(t *testing.T) {
 			New(e.host, e.now).checkAll(t.Context())
 			require.Empty(t, host.writes)
 		})
+	}
+}
+
+func TestANameReportedDuringACheckPreventsTheChange(t *testing.T) {
+	idOnly := func(m family.Model) family.Model { return family.Model{ID: m.ID, Name: m.ID} }
+	for name, tc := range map[string]struct{ start, higher, next family.Model }{
+		"older release": {
+			family.Model{ID: "aimlapi/deepseek/deepseek-v4-flash", Name: "DeepSeek V4.1 Flash 1214"},
+			family.Model{ID: "aimlapi/deepseek/deepseek-v4.1-flash", Name: "DeepSeek V4.1 Flash"},
+			family.Model{ID: "aimlapi/deepseek/deepseek-v4.2-flash", Name: "DeepSeek V4.2 Flash"},
+		},
+		"other tier": {
+			family.Model{ID: "amazon-bedrock/us.moonshotai.kimi-k3", Name: "Kimi K3 (US)"},
+			family.Model{ID: "amazon-bedrock/us.moonshotai.kimi-k3.1", Name: "Kimi K3.1 Pro Highspeed (US)"},
+			family.Model{ID: "amazon-bedrock/us.moonshotai.kimi-k3.2", Name: "Kimi K3.2 (US)"},
+		},
+	} {
+		for _, read := range []bool{true, false} {
+			t.Run(fmt.Sprintf("%s/read=%t", name, read), func(t *testing.T) {
+				e, host := setup(t, tc.start.ID)
+				reportModels(t, e, "p", idOnly(tc.start), idOnly(tc.higher))
+				if read {
+					host.offer(idOnly(tc.start), idOnly(tc.higher))
+				}
+				host.onWriter = func() {
+					host.onWriter = nil
+					reportModels(t, e, "p", tc.start, tc.higher)
+				}
+				turnOn(t, e, "p")
+				require.Nil(t, host.onWriter, "the report arrives after the decision")
+				require.Empty(t, host.writes)
+				require.Nil(t, row(t, e, "p").Failure)
+
+				reportModels(t, e, "p", tc.start, tc.higher, tc.next)
+				if read {
+					host.offer(tc.start, tc.higher, tc.next)
+				}
+				require.NoError(t, check(t, e, Cause{}))
+				require.Len(t, host.writes, 1)
+				require.Equal(t, tc.next.ID, host.writes[0].Model)
+			})
+		}
 	}
 }
 

@@ -241,6 +241,19 @@ func (e *Engine) reported(ctx context.Context, host pluginsdk.Host, profileID st
 	return knownList{}, host.DeleteState(ctx, stateScope, "", modelsPrefix+profileID)
 }
 
+// newest returns the newest version of the Start model in the stored list. The lock
+// lets a report that is being stored finish first.
+func (e *Engine) newest(ctx context.Context, host pluginsdk.Host, profileID, start string) (string, bool, error) {
+	e.known.Lock()
+	defer e.known.Unlock()
+	known, err := loadKnown(ctx, host, profileID)
+	if err != nil {
+		return "", false, err
+	}
+	to, higher := known.newer(known.start(start))
+	return to, higher, nil
+}
+
 func loadKnown(ctx context.Context, host pluginsdk.Host, profileID string) (knownList, error) {
 	value, _, err := host.GetState(ctx, stateScope, "", modelsPrefix+profileID)
 	return decodeKnown(value), err

@@ -199,8 +199,10 @@ longer. A check's own time limit starts when its turn comes, not while it waits.
 5. Find the Start model's family and the newest version of it in that list. Stop unless
    that version is higher. The old version does not need to be in the list: its last
    known name then gives its version, because the ID alone can be less exact.
-6. Replace the model, with the one from step 2 as the expected value. After a conflict,
-   continue with step 2, and leave out step 3.
+6. Repeat step 5 with the stored list directly before sending, because a session can
+   report a name during the check that prevents the change. Then replace the model, with
+   the one from step 2 as the expected value. After a conflict, continue with step 2, and
+   leave out step 3.
 
 The profile comes before its models. A model that the user saves after step 2 therefore
 causes a conflict. It is never compared with a list from the earlier settings, in which a
