@@ -7,8 +7,7 @@ author: "Fclem"
 repo_url: "https://github.com/Fclem/kandev-plugin-latest-models"
 categories: ["automation"]
 
-# The first release with the agent profile model write. 0.111.0 does not have it and
-# no later release exists yet: set the real version before publishing.
+# The first release with the agent profile model write.
 min_kandev_version: "0.112.0"
 
 runtime:

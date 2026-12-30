@@ -3,7 +3,7 @@ module kandev-plugin-latest-models
 go 1.26.0
 
 require (
-	github.com/kdlbs/kandev/pluginsdk v0.10.0
+	github.com/kdlbs/kandev/pluginsdk v0.12.0
 	github.com/stretchr/testify v1.11.1
 	google.golang.org/grpc v1.83.2
 )
@@ -27,7 +27,3 @@ require (
 	google.golang.org/protobuf v1.36.11 // indirect
 	gopkg.in/yaml.v3 v3.0.1 // indirect
 )
-
-// No published SDK has AgentProfileModels yet. Remove this and third_party/ when
-// one does, and require that version.
-replace github.com/kdlbs/kandev/pluginsdk => ./third_party/pluginsdk

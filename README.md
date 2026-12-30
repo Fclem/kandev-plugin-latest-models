@@ -4,8 +4,7 @@ A Kandev plugin with one switch per agent profile. While a switch is on, the plu
 changes the profile's Start model to the newest version of its model, for example
 from Opus 5.5 to Opus 5.6.
 
-**Not installable on a released Kandev yet.** It needs the plugin API call
-`ReplaceAgentProfileModel`, which is still being added to Kandev.
+Needs Kandev 0.112.0 or newer.
 
 ## What to expect
 
@@ -56,14 +55,9 @@ make check-format vet test
 make verify-package-host KANDEV_TOOLING=/path/to/kandev/apps/backend
 ```
 
-`third_party/pluginsdk` is SDK 0.10.0 plus the new call. When a published SDK has it:
-
-1. Remove `third_party/` and the `replace` in `go.mod`, and require that version.
-2. Use the same version of `@kdlbs/plugin-sdk`, and set `min_kandev_version`.
-3. Set the same version in the Makefile's `sdk-check`, and set `.kandev-tooling-ref` to
-   the commit of that Kandev release.
-4. Remove the "Not installable" note above.
-5. Run `make sdk-check` and `make verify-package`. Both fail until then.
+To use a newer SDK, set its version in `go.mod`, in `package.json` and in the Makefile's
+`sdk-check`. Set `min_kandev_version`, and set `.kandev-tooling-ref` to the commit of that
+Kandev release. Then run `make sdk-check` and `make verify-package`.
 
 For the first release, push the tag `v0.1.0`. The manual release workflow always raises
 the version, so it would skip 0.1.0. Use it for later releases.
