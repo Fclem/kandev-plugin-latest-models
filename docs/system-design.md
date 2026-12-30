@@ -26,11 +26,8 @@ One Go process with a small settings card. Four parts:
 | Profile list with name and Start model | `AgentProfiles().List` | Released |
 | Which profile a session uses | Event `task_session.state_changed`, field `agent_profile_id` | Released, best effort |
 | Models of a profile | Event `session_models.updated.*` | Released, best effort |
-| Require exact model and profile kind | New fields on `AgentProfile` | In the API task |
-| Set the Start model only if it is unchanged | `AgentProfileModels().Replace` | In the API task |
-
-"The API task" is a separate change to Kandev that is not released. Until an SDK with
-that call is published, `third_party/pluginsdk` carries SDK 0.10.0 plus the contract.
+| Require exact model and profile kind | Fields on `AgentProfile` | Released in Kandev 0.112.0 |
+| Set the Start model only if it is unchanged | `AgentProfileModels().Replace` | Released in Kandev 0.112.0 |
 
 Actions need a scope, but the data is instance-wide. `access: admin` is the real gate.
 
