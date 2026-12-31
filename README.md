@@ -5,7 +5,7 @@ changes the profile's Start model to the newest version of its model, for exampl
 from Opus 5.5 to Opus 5.6.
 
 **This version is not released yet.** It needs the plugin API call
-`ListAgentProfileModels`, which no Kandev release has. Version 0.1.0 works on Kandev 0.112.0.
+`ListAgentProfileModels`, which no Kandev release has. Version 0.1.1 works on Kandev 0.112.0.
 
 Needs Kandev 0.112.0 or newer, on Linux or macOS (x64, arm64) or Windows (x64).
 

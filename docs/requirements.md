@@ -108,7 +108,7 @@ chose this scope on 2026-12-23 in place of the original alias request.
   that profile reports it, and a profile that cannot start is never moved. Versions that
   are only in a display name come from the last report. If the user changed the profile's
   account since then, and the new account uses the same ID for another version, the
-  profile can move to an older one. Version 0.1.0 does the same.
+  profile can move to an older one. Versions 0.1.0 and 0.1.1 do the same.
 - A Start model whose ID has no version is followed only if a model list had its display
   name with a version. If the agent drops that model later, the known names count.
 - The name in the current list counts, also if an earlier list had another name for the

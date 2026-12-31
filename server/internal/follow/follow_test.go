@@ -308,6 +308,60 @@ func TestCheckNeverLowersOrGuesses(t *testing.T) {
 	}
 }
 
+// The models and names are from provider catalogs. Version 0.1.0 moved the newer
+// model of each pair to the older one.
+func TestCheckKeepsTheNewerReleaseAndLeavesTheOlderOne(t *testing.T) {
+	for name, tc := range map[string]struct{ older, newer family.Model }{
+		"Grok": {
+			family.Model{ID: "openrouter/x-ai/grok-4.20", Name: "Grok 4.20"},
+			family.Model{ID: "openrouter/x-ai/grok-4.7", Name: "Grok 4.7"},
+		},
+		"Venice GPT Luna": {
+			family.Model{ID: "venice/openai-gpt-56-luna", Name: "GPT-5.6 Luna"},
+			family.Model{ID: "venice/openai-gpt-6-luna", Name: "GPT-6 Luna"},
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			e, host := setup(t, tc.newer.ID)
+			turnOn(t, e, "p")
+			reportModels(t, e, "p", tc.older, tc.newer)
+			require.NoError(t, check(t, e, Cause{}))
+			require.Empty(t, host.writes)
+			require.Equal(t, &tc.newer, row(t, e, "p").Latest)
+
+			host.setModel("p", tc.older.ID)
+			require.NoError(t, check(t, e, Cause{}))
+			require.Equal(t, tc.newer, row(t, e, "p").Model)
+		})
+	}
+}
+
+func TestCheckKeepsTheTierThatOnlyTheNameShows(t *testing.T) {
+	k3 := family.Model{ID: "amazon-bedrock/us.moonshotai.kimi-k3", Name: "Kimi K3 (US)"}
+	pro := family.Model{ID: "amazon-bedrock/us.moonshotai.kimi-k3.1", Name: "Kimi K3.1 Pro Highspeed (US)"}
+	k32 := family.Model{ID: "amazon-bedrock/us.moonshotai.kimi-k3.2", Name: "Kimi K3.2 (US)"}
+	e, host := setup(t, k3.ID)
+	turnOn(t, e, "p")
+	reportModels(t, e, "p", k3, pro)
+	require.NoError(t, check(t, e, Cause{}))
+	require.Empty(t, host.writes)
+	require.Equal(t, &k3, row(t, e, "p").Latest)
+
+	reportModels(t, e, "p", k3, pro, k32)
+	require.NoError(t, check(t, e, Cause{}))
+	require.Equal(t, k32, row(t, e, "p").Model)
+}
+
+func TestCheckKeepsAModelWhoseNameIsMoreExactThanItsID(t *testing.T) {
+	december := family.Model{ID: "aimlapi/deepseek/deepseek-v4-flash", Name: "DeepSeek V4.1 Flash 1214"}
+	september := family.Model{ID: "aimlapi/deepseek/deepseek-v4.1-flash", Name: "DeepSeek V4.1 Flash"}
+	e, host := setup(t, december.ID)
+	turnOn(t, e, "p")
+	reportModels(t, e, "p", december, september)
+	require.NoError(t, check(t, e, Cause{}))
+	require.Empty(t, host.writes)
+}
+
 func TestCheckDecidesAgainAfterAConcurrentChange(t *testing.T) {
 	e, host := setup(t, opus55.ID)
 	turnOn(t, e, "p")
