@@ -53,10 +53,10 @@ func Parse(m Model) (parsed Parsed, ok bool) {
 	provider, base, variant := split(m.ID)
 	id := scan(base)
 	var name scanned
-	if named(m) {
+	if Named(m) {
 		name = scan(m.Name)
 	}
-	if id.moving || name.moving {
+	if id.moving || name.moving || claudeAlias(provider+base) {
 		return Parsed{}, false
 	}
 	version := combine(id.version, name.version)
@@ -78,9 +78,9 @@ func Parse(m Model) (parsed Parsed, ok bool) {
 	}, true
 }
 
-// named reports whether a model has a name of its own. Some lists repeat the ID, or the
+// Named reports whether a model has a name of its own. Some lists repeat the ID, or the
 // end of it, as the name.
-func named(m Model) bool {
+func Named(m Model) bool {
 	_, base, _ := split(m.ID)
 	id, name := strings.ToLower(m.ID), strings.ToLower(m.Name)
 	return name != "" && name != strings.ToLower(base) && !strings.HasSuffix("/"+id, "/"+name)
@@ -122,6 +122,23 @@ func combine(id, name []int) []int {
 		return name
 	}
 	return id
+}
+
+// Followable reports whether a model ID can have versions: it is set and is not a
+// moving alias. The version itself can be missing, because only a model list has
+// the display name.
+func Followable(id string) bool {
+	provider, base, _ := split(id)
+	return base != "" && !scan(base).moving && !claudeAlias(provider+base)
+}
+
+// claudeAlias reports whether Kandev treats an ID as one of Claude's moving aliases.
+func claudeAlias(id string) bool {
+	switch strings.ToLower(id) {
+	case "sonnet", "opus", "haiku", "fable":
+		return true
+	}
+	return false
 }
 
 // Newer reports whether p has a higher version than other. Snapshots of the

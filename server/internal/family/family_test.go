@@ -39,6 +39,7 @@ func TestParseRefusesModelsWithoutARecognizableVersion(t *testing.T) {
 		{ID: "default", Name: "Default (Opus 5.6)"},
 		{ID: "anthropic/claude-sonnet-latest", Name: "Claude Sonnet 5.6"},
 		{ID: "sonnet", Name: "Sonnet 5.6 (latest)"},
+		{ID: "opus", Name: "Opus 5.6"}, {ID: "Haiku[1m]", Name: "Haiku 5"}, {ID: "fable", Name: "Fable 1"},
 		{ID: "auto"}, {ID: ""}, {ID: "openai/"}, {ID: "openai/5.6"},
 		{ID: "openai/gpt-4o-2024-11-20"},
 		{ID: "gpt-oss-120b"},
@@ -160,9 +161,28 @@ func TestNameRefinesTheVersionInTheID(t *testing.T) {
 	require.False(t, refined.Newer(exact))
 }
 
+func TestNamed(t *testing.T) {
+	for name, want := range map[string]bool{
+		"Opus 5.6": true, "opus": true, "x-opus-5-6": true,
+		"": false, "a/b/Opus-5-6[1m]": false, "b/opus-5-6[1m]": false, "opus-5-6[1m]": false, "opus-5-6": false,
+	} {
+		require.Equal(t, want, Named(Model{ID: "a/b/opus-5-6[1m]", Name: name}), name)
+	}
+}
+
 func TestParseRefusesAnUnexplainedTwoDigitVersion(t *testing.T) {
 	for _, name := range []string{"", "gpt-56-luna", "p/gpt-56-luna", "Luna", "GPT-7 Luna"} {
 		_, ok := Parse(Model{ID: "p/gpt-56-luna", Name: name})
 		require.False(t, ok, name)
+	}
+}
+
+func TestFollowable(t *testing.T) {
+	for id, want := range map[string]bool{
+		"claude-opus-5-6": true, "a/deepseek-flash": true, "opusplan": true, "a/opus": true,
+		"": false, "a/": false, "default": false, "auto": false, "a/claude-sonnet-latest": false,
+		"opus": false, "opus[1m]": false, "Sonnet": false, "haiku": false, "fable": false,
+	} {
+		require.Equal(t, want, Followable(id), id)
 	}
 }

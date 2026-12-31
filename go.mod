@@ -27,3 +27,7 @@ require (
 	google.golang.org/protobuf v1.36.11 // indirect
 	gopkg.in/yaml.v3 v3.0.1 // indirect
 )
+
+// No published SDK has AgentProfileModels and AgentProfileModelLists yet. Remove this
+// and third_party/ when one does, and require that version.
+replace github.com/kdlbs/kandev/pluginsdk => ./third_party/pluginsdk

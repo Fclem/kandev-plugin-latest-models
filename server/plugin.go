@@ -24,10 +24,8 @@ const (
 	actionList = "follow.list"
 	actionSet  = "follow.set"
 
-	// Kandev can start the agent once to confirm a model, which takes longer
-	// than an event delivery or an action may last.
-	checkTimeout = 2 * time.Minute
-	// setWait lets a quick check finish within the action's 15 seconds.
+	// setWait lets a quick check finish within the action's 15 seconds. A check can
+	// take longer, because Kandev can start the agent for it.
 	setWait = 8 * time.Second
 )
 
@@ -54,7 +52,7 @@ func (p *plugin) OnEvent(ctx context.Context, e *pluginsdk.Event) error {
 	if sessionID == "" {
 		return nil
 	}
-	var profileID string
+	var report *follow.Report
 	var err error
 	switch {
 	case e.EventType == eventSessionState:
@@ -62,15 +60,16 @@ func (p *plugin) OnEvent(ctx context.Context, e *pluginsdk.Event) error {
 		if id == "" {
 			return nil
 		}
-		profileID, err = p.engine.SessionProfile(ctx, sessionID, id)
+		report, err = p.engine.SessionProfile(ctx, sessionID, id)
 	case strings.HasPrefix(e.EventType, eventSessionModels):
-		profileID, err = p.engine.SessionModels(ctx, sessionID, reportedModels(e.Payload))
+		at, _ := e.Payload["timestamp"].(string)
+		report, err = p.engine.SessionModels(ctx, sessionID, at, reportedModels(e.Payload))
 	}
 	if err != nil {
 		return err
 	}
-	if profileID != "" {
-		p.startCheck(profileID)
+	if report != nil {
+		p.engine.CheckReport(report)
 	}
 	return nil
 }
@@ -89,39 +88,30 @@ func reportedModels(payload map[string]any) []family.Model {
 	return models
 }
 
-// startCheck runs a check that outlives the call that caused it.
-func (p *plugin) startCheck(profileID string) <-chan struct{} {
-	finished := make(chan struct{})
-	done := p.engine.Expect(profileID)
-	go func() {
-		defer close(finished)
-		defer done()
-		ctx, cancel := context.WithTimeout(context.Background(), checkTimeout)
-		defer cancel()
-		if err := p.engine.Check(ctx, profileID); err != nil {
-			log.Printf("check of agent profile %s: %v", profileID, status.Code(err))
-		}
-	}()
-	return finished
-}
-
 func (p *plugin) HandleAction(ctx context.Context, req *pluginsdk.PluginActionRequest) (*pluginsdk.PluginActionResponse, error) {
+	var refused string
 	switch req.ActionKey {
 	case actionList:
 	case actionSet:
 		var body struct {
-			ProfileID string `json:"profile_id"`
-			On        *bool  `json:"on"`
+			ProfileID      string `json:"profile_id"`
+			On             *bool  `json:"on"`
+			ExactConfirmed bool   `json:"exact_confirmed"`
 		}
 		if err := json.Unmarshal(req.Body, &body); err != nil || body.ProfileID == "" || body.On == nil {
 			return reply(http.StatusBadRequest, map[string]string{"error": "profile_id and on are required"})
 		}
-		if err := p.engine.SetSwitch(ctx, body.ProfileID, *body.On); err != nil {
+		checked, err := p.engine.SetSwitch(ctx, body.ProfileID, *body.On, body.ExactConfirmed)
+		switch {
+		case errors.Is(err, follow.ErrExactUnconfirmed):
+			refused = "confirm_exact"
+		case errors.Is(err, follow.ErrMovingModel):
+			refused = "moving_model"
+		case err != nil:
 			return replyError(err)
-		}
-		if *body.On {
+		case checked != nil:
 			select {
-			case <-p.startCheck(body.ProfileID):
+			case <-checked:
 			case <-time.After(setWait):
 			case <-ctx.Done():
 			}
@@ -133,7 +123,11 @@ func (p *plugin) HandleAction(ctx context.Context, req *pluginsdk.PluginActionRe
 	if err != nil {
 		return replyError(err)
 	}
-	return reply(http.StatusOK, map[string]any{"profiles": rows})
+	answer := map[string]any{"profiles": rows}
+	if refused != "" {
+		answer["refused"] = refused
+	}
+	return reply(http.StatusOK, answer)
 }
 
 func replyError(err error) (*pluginsdk.PluginActionResponse, error) {
